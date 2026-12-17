@@ -1,0 +1,859 @@
+[
+ {
+  "title": "Bullet With Butterfly Wings",
+  "artist": "The Smashing Pumpkins",
+  "original": "Bullet With Butterfly Wings",
+  "lists": [
+   "short_term#1",
+   "medium_term#14",
+   "long_term#22"
+  ]
+ },
+ {
+  "title": "Perfect System",
+  "artist": "Oingo Boingo",
+  "original": "Perfect System",
+  "lists": [
+   "short_term#2",
+   "medium_term#18",
+   "long_term#32"
+  ]
+ },
+ {
+  "title": "Surrender",
+  "artist": "Cheap Trick",
+  "original": "Surrender",
+  "lists": [
+   "short_term#3",
+   "medium_term#11",
+   "long_term#18"
+  ]
+ },
+ {
+  "title": "Just What I Needed",
+  "artist": "The Cars",
+  "original": "Just What I Needed - 2016 Remaster",
+  "lists": [
+   "short_term#4",
+   "medium_term#23",
+   "long_term#40"
+  ]
+ },
+ {
+  "title": "Paid In Full",
+  "artist": "Eric B. & Rakim",
+  "original": "Paid In Full",
+  "lists": [
+   "short_term#5",
+   "short_term#42",
+   "medium_term#27"
+  ]
+ },
+ {
+  "title": "Challengers",
+  "artist": "Trent Reznor and Atticus Ross",
+  "original": "Challengers",
+  "lists": [
+   "short_term#6",
+   "medium_term#34"
+  ]
+ },
+ {
+  "title": "Hayling",
+  "artist": "FC Kahuna",
+  "original": "Hayling - feat. Hafdís Huld",
+  "lists": [
+   "short_term#7",
+   "medium_term#39"
+  ]
+ },
+ {
+  "title": "Get It Together",
+  "artist": "Beastie Boys",
+  "original": "Get It Together",
+  "lists": [
+   "short_term#8",
+   "medium_term#43"
+  ]
+ },
+ {
+  "title": "Stratford & 52",
+  "artist": "Pearl & The Oysters",
+  "original": "Stratford & 52",
+  "lists": [
+   "short_term#9",
+   "medium_term#8",
+   "long_term#14"
+  ]
+ },
+ {
+  "title": "Melodie Is A Wound",
+  "artist": "Stereolab",
+  "original": "Melodie Is A Wound",
+  "lists": [
+   "short_term#10",
+   "long_term#43"
+  ]
+ },
+ {
+  "title": "Road to Nowhere",
+  "artist": "Talking Heads",
+  "original": "Road to Nowhere - 2005 Remaster",
+  "lists": [
+   "short_term#11"
+  ]
+ },
+ {
+  "title": "Jeannie Becomes A Mom",
+  "artist": "Caroline Rose",
+  "original": "Jeannie Becomes A Mom",
+  "lists": [
+   "short_term#12"
+  ]
+ },
+ {
+  "title": "Love Hour Zero",
+  "artist": "DEMON QUEEN",
+  "original": "Love Hour Zero",
+  "lists": [
+   "short_term#13"
+  ]
+ },
+ {
+  "title": "Oh Lord",
+  "artist": "Foxy Shazam",
+  "original": "Oh Lord",
+  "lists": [
+   "short_term#14",
+   "medium_term#28",
+   "long_term#50"
+  ]
+ },
+ {
+  "title": "HRT",
+  "artist": "Girls Rituals",
+  "original": "HRT",
+  "lists": [
+   "short_term#15",
+   "medium_term#41"
+  ]
+ },
+ {
+  "title": "Spiracle",
+  "artist": "Black Moth Super Rainbow",
+  "original": "Spiracle",
+  "lists": [
+   "short_term#16"
+  ]
+ },
+ {
+  "title": "Introit",
+  "artist": "Boards of Canada",
+  "original": "Introit",
+  "lists": [
+   "short_term#17"
+  ]
+ },
+ {
+  "title": "Hurt",
+  "artist": "Johnny Cash",
+  "original": "Hurt",
+  "lists": [
+   "short_term#18"
+  ]
+ },
+ {
+  "title": "The Hanging Tree",
+  "artist": "James Newton Howard",
+  "original": "The Hanging Tree - From \"The Hunger Games: Mockingjay\" Soundtrack",
+  "lists": [
+   "short_term#19"
+  ]
+ },
+ {
+  "title": "Helix",
+  "artist": "Justice",
+  "original": "Helix",
+  "lists": [
+   "short_term#20"
+  ]
+ },
+ {
+  "title": "Virtual Insanity",
+  "artist": "Jamiroquai",
+  "original": "Virtual Insanity - Remastered 2006",
+  "lists": [
+   "short_term#21"
+  ]
+ },
+ {
+  "title": "War",
+  "artist": "Hypnotic Brass Ensemble",
+  "original": "War",
+  "lists": [
+   "short_term#22"
+  ]
+ },
+ {
+  "title": "Inner City Blues (Make Me Wanna Holler)",
+  "artist": "Marvin Gaye",
+  "original": "Inner City Blues (Make Me Wanna Holler)",
+  "lists": [
+   "short_term#23"
+  ]
+ },
+ {
+  "title": "Radio Ga Ga",
+  "artist": "Queen",
+  "original": "Radio Ga Ga",
+  "lists": [
+   "short_term#24"
+  ]
+ },
+ {
+  "title": "Punkrocker",
+  "artist": "Teddybears",
+  "original": "Punkrocker (feat. Iggy Pop) - As featured in Superman",
+  "lists": [
+   "short_term#25",
+   "medium_term#26",
+   "long_term#48"
+  ]
+ },
+ {
+  "title": "The Hanging Tree (Epic Orchestra)",
+  "artist": "Mathias Fritsche",
+  "original": "The Hanging Tree (Epic Orchestra)",
+  "lists": [
+   "short_term#26"
+  ]
+ },
+ {
+  "title": "Lamborghini Meltdown",
+  "artist": "DEMON QUEEN",
+  "original": "Lamborghini Meltdown",
+  "lists": [
+   "short_term#27"
+  ]
+ },
+ {
+  "title": "Legendary Iron Hood",
+  "artist": "Open Mike Eagle",
+  "original": "Legendary Iron Hood",
+  "lists": [
+   "short_term#28",
+   "medium_term#17",
+   "long_term#29"
+  ]
+ },
+ {
+  "title": "Hydrogen Helium Lithium Leviathan",
+  "artist": "Boards of Canada",
+  "original": "Hydrogen Helium Lithium Leviathan",
+  "lists": [
+   "short_term#29"
+  ]
+ },
+ {
+  "title": "Count Backwards to Black",
+  "artist": "Black Moth Super Rainbow",
+  "original": "Count Backwards to Black",
+  "lists": [
+   "short_term#30"
+  ]
+ },
+ {
+  "title": "Arabian Knights",
+  "artist": "Siouxsie and the Banshees",
+  "original": "Arabian Knights",
+  "lists": [
+   "short_term#31"
+  ]
+ },
+ {
+  "title": "Canned Heat",
+  "artist": "Jamiroquai",
+  "original": "Canned Heat",
+  "lists": [
+   "short_term#32"
+  ]
+ },
+ {
+  "title": "Prophecy At 1420 MHz",
+  "artist": "Boards of Canada",
+  "original": "Prophecy At 1420 MHz",
+  "lists": [
+   "short_term#33",
+   "medium_term#45"
+  ]
+ },
+ {
+  "title": "Count Contessa",
+  "artist": "Azealia Banks",
+  "original": "Count Contessa",
+  "lists": [
+   "short_term#34"
+  ]
+ },
+ {
+  "title": "Know The Ledge",
+  "artist": "Eric B. & Rakim",
+  "original": "Know The Ledge",
+  "lists": [
+   "short_term#35"
+  ]
+ },
+ {
+  "title": "Player",
+  "artist": "chelmico",
+  "original": "Player",
+  "lists": [
+   "short_term#36",
+   "long_term#5"
+  ]
+ },
+ {
+  "title": "Age Of Capricorn",
+  "artist": "Boards of Canada",
+  "original": "Age Of Capricorn",
+  "lists": [
+   "short_term#37"
+  ]
+ },
+ {
+  "title": "Cosmic Girl",
+  "artist": "Jamiroquai",
+  "original": "Cosmic Girl - Remastered 2013",
+  "lists": [
+   "short_term#38"
+  ]
+ },
+ {
+  "title": "I Ain't No Joke",
+  "artist": "Eric B. & Rakim",
+  "original": "I Ain't No Joke",
+  "lists": [
+   "short_term#39"
+  ]
+ },
+ {
+  "title": "Burning Pile",
+  "artist": "Mother Mother",
+  "original": "Burning Pile",
+  "lists": [
+   "short_term#40"
+  ]
+ },
+ {
+  "title": "Little Lion Man",
+  "artist": "Mumford & Sons",
+  "original": "Little Lion Man",
+  "lists": [
+   "short_term#41"
+  ]
+ },
+ {
+  "title": "Cara Mia Addio",
+  "artist": "Aperture Science Psychoacoustic Laboratories",
+  "original": "Cara Mia Addio",
+  "lists": [
+   "short_term#43"
+  ]
+ },
+ {
+  "title": "Takin' Care Of Business",
+  "artist": "Bachman-Turner Overdrive",
+  "original": "Takin' Care Of Business",
+  "lists": [
+   "short_term#44"
+  ]
+ },
+ {
+  "title": "Ordinary World",
+  "artist": "Duran Duran",
+  "original": "Ordinary World",
+  "lists": [
+   "short_term#45",
+   "medium_term#36",
+   "long_term#4"
+  ]
+ },
+ {
+  "title": "How Soon Is Now?",
+  "artist": "The Smiths",
+  "original": "How Soon Is Now? - 2011 Remaster",
+  "lists": [
+   "short_term#46"
+  ]
+ },
+ {
+  "title": "August",
+  "artist": "Intelligency",
+  "original": "August",
+  "lists": [
+   "short_term#47"
+  ]
+ },
+ {
+  "title": "The Choice Is Yours (Revisited)",
+  "artist": "Black Sheep",
+  "original": "The Choice Is Yours (Revisited)",
+  "lists": [
+   "short_term#48"
+  ]
+ },
+ {
+  "title": "my co-worker clark kent's secret black box",
+  "artist": "Open Mike Eagle",
+  "original": "my co-worker clark kent's secret black box",
+  "lists": [
+   "short_term#49",
+   "medium_term#1",
+   "long_term#1"
+  ]
+ },
+ {
+  "title": "Out to Lunch",
+  "artist": "Open Mike Eagle",
+  "original": "Out to Lunch",
+  "lists": [
+   "short_term#50",
+   "medium_term#13",
+   "long_term#20"
+  ]
+ },
+ {
+  "title": "woke up knowing everything (opening theme)",
+  "artist": "Open Mike Eagle",
+  "original": "woke up knowing everything (opening theme)",
+  "lists": [
+   "medium_term#2",
+   "long_term#2"
+  ]
+ },
+ {
+  "title": "rejoinder (burning the last puzzle piece)",
+  "artist": "Open Mike Eagle",
+  "original": "rejoinder (burning the last puzzle piece)",
+  "lists": [
+   "medium_term#3",
+   "long_term#3"
+  ]
+ },
+ {
+  "title": "I'll Fight You",
+  "artist": "Open Mike Eagle",
+  "original": "I'll Fight You",
+  "lists": [
+   "medium_term#4",
+   "long_term#10"
+  ]
+ },
+ {
+  "title": "Streets of Rage: Public Arguments Edition",
+  "artist": "Open Mike Eagle",
+  "original": "Streets of Rage: Public Arguments Edition (feat. Gothic Tropic)",
+  "lists": [
+   "medium_term#5",
+   "long_term#7"
+  ]
+ },
+ {
+  "title": "Death Parade",
+  "artist": "Open Mike Eagle",
+  "original": "Death Parade",
+  "lists": [
+   "medium_term#6",
+   "long_term#12"
+  ]
+ },
+ {
+  "title": "Neoperreo",
+  "artist": "Secret Society",
+  "original": "Neoperreo",
+  "lists": [
+   "medium_term#7",
+   "long_term#13"
+  ]
+ },
+ {
+  "title": "a dream of the midnight baby (not a euphemism)",
+  "artist": "Open Mike Eagle",
+  "original": "a dream of the midnight baby (not a euphemism)",
+  "lists": [
+   "medium_term#9",
+   "long_term#15"
+  ]
+ },
+ {
+  "title": "wide leg michael jordan generation x jeans",
+  "artist": "Open Mike Eagle",
+  "original": "wide leg michael jordan generation x jeans",
+  "lists": [
+   "medium_term#10",
+   "long_term#17"
+  ]
+ },
+ {
+  "title": "unlimited skull voices",
+  "artist": "Open Mike Eagle",
+  "original": "unlimited skull voices",
+  "lists": [
+   "medium_term#12",
+   "long_term#19"
+  ]
+ },
+ {
+  "title": "Everything Ends Last Year",
+  "artist": "Open Mike Eagle",
+  "original": "Everything Ends Last Year",
+  "lists": [
+   "medium_term#15",
+   "long_term#25"
+  ]
+ },
+ {
+  "title": "sorry I got huge (also not a euphemism)",
+  "artist": "Open Mike Eagle",
+  "original": "sorry I got huge (also not a euphemism)",
+  "lists": [
+   "medium_term#16",
+   "long_term#28"
+  ]
+ },
+ {
+  "title": "relentless hands and feet",
+  "artist": "Open Mike Eagle",
+  "original": "relentless hands and feet",
+  "lists": [
+   "medium_term#19",
+   "long_term#33"
+  ]
+ },
+ {
+  "title": "me and aquil stealing stuff from work",
+  "artist": "Open Mike Eagle",
+  "original": "me and aquil stealing stuff from work",
+  "lists": [
+   "medium_term#20",
+   "long_term#34"
+  ]
+ },
+ {
+  "title": "Science Fiction/Fantasy",
+  "artist": "Open Mike Eagle",
+  "original": "Science Fiction/Fantasy",
+  "lists": [
+   "medium_term#21",
+   "long_term#36"
+  ]
+ },
+ {
+  "title": "bray fool",
+  "artist": "campthehills",
+  "original": "bray fool",
+  "lists": [
+   "medium_term#22",
+   "long_term#38"
+  ]
+ },
+ {
+  "title": "contraband (the plug has bags of me)",
+  "artist": "Open Mike Eagle",
+  "original": "contraband (the plug has bags of me)",
+  "lists": [
+   "medium_term#24",
+   "long_term#44"
+  ]
+ },
+ {
+  "title": "Sound Asleep",
+  "artist": "Pearl & The Oysters",
+  "original": "Sound Asleep",
+  "lists": [
+   "medium_term#25",
+   "long_term#46"
+  ]
+ },
+ {
+  "title": "Unfinished Concrete Initials",
+  "artist": "Open Mike Eagle",
+  "original": "Unfinished Concrete Initials (feat. Hemlock Ernst)",
+  "lists": [
+   "medium_term#29"
+  ]
+ },
+ {
+  "title": "michigan j. wonder",
+  "artist": "Open Mike Eagle",
+  "original": "michigan j. wonder",
+  "lists": [
+   "medium_term#30"
+  ]
+ },
+ {
+  "title": "Daydreaming in the Projects",
+  "artist": "Open Mike Eagle",
+  "original": "Daydreaming in the Projects",
+  "lists": [
+   "medium_term#31"
+  ]
+ },
+ {
+  "title": "Solar Return",
+  "artist": "Pearl & The Oysters",
+  "original": "Solar Return",
+  "lists": [
+   "medium_term#32"
+  ]
+ },
+ {
+  "title": "almost broke my nucleus accumbens",
+  "artist": "Open Mike Eagle",
+  "original": "almost broke my nucleus accumbens",
+  "lists": [
+   "medium_term#33"
+  ]
+ },
+ {
+  "title": "Mandarin Moon",
+  "artist": "Pearl & The Oysters",
+  "original": "Mandarin Moon",
+  "lists": [
+   "medium_term#35"
+  ]
+ },
+ {
+  "title": "The Song with the Secret Name",
+  "artist": "Open Mike Eagle",
+  "original": "The Song with the Secret Name",
+  "lists": [
+   "medium_term#37"
+  ]
+ },
+ {
+  "title": "A Pocket Symphony",
+  "artist": "Pearl & The Oysters",
+  "original": "A Pocket Symphony",
+  "lists": [
+   "medium_term#38"
+  ]
+ },
+ {
+  "title": "Feel at Home (How Could Anybody)",
+  "artist": "Open Mike Eagle",
+  "original": "Feel at Home (How Could Anybody)",
+  "lists": [
+   "medium_term#40"
+  ]
+ },
+ {
+  "title": "Don't Go Look (Battleworld Focus Prayer)",
+  "artist": "Open Mike Eagle",
+  "original": "Don't Go Look (Battleworld Focus Prayer)",
+  "lists": [
+   "medium_term#42"
+  ]
+ },
+ {
+  "title": "ok but I'm the phone screen",
+  "artist": "Open Mike Eagle",
+  "original": "ok but I'm the phone screen",
+  "lists": [
+   "medium_term#44"
+  ]
+ },
+ {
+  "title": "D.M.B.",
+  "artist": "A$AP Rocky",
+  "original": "D.M.B.",
+  "lists": [
+   "medium_term#46"
+  ]
+ },
+ {
+  "title": "mirror pieces in a leather bound briefcase",
+  "artist": "Open Mike Eagle",
+  "original": "mirror pieces in a leather bound briefcase",
+  "lists": [
+   "medium_term#47"
+  ]
+ },
+ {
+  "title": "DOOMED!",
+  "artist": "Open Mike Eagle",
+  "original": "DOOMED!",
+  "lists": [
+   "medium_term#48"
+  ]
+ },
+ {
+  "title": "HISS",
+  "artist": "Megan Thee Stallion",
+  "original": "HISS",
+  "lists": [
+   "medium_term#49"
+  ]
+ },
+ {
+  "title": "What's Going On",
+  "artist": "Marvin Gaye",
+  "original": "What's Going On",
+  "lists": [
+   "medium_term#50"
+  ]
+ },
+ {
+  "title": "TRILLIUM HARDTEKK",
+  "artist": "S3RL",
+  "original": "TRILLIUM HARDTEKK",
+  "lists": [
+   "long_term#6",
+   "long_term#45"
+  ]
+ },
+ {
+  "title": "Lowly",
+  "artist": "Young Fathers",
+  "original": "Lowly",
+  "lists": [
+   "long_term#8"
+  ]
+ },
+ {
+  "title": "Coincidence",
+  "artist": "KID FRESINO",
+  "original": "Coincidence",
+  "lists": [
+   "long_term#9"
+  ]
+ },
+ {
+  "title": "Arcades",
+  "artist": "KID FRESINO",
+  "original": "Arcades (feat. NENE)",
+  "lists": [
+   "long_term#11"
+  ]
+ },
+ {
+  "title": "Come Undone",
+  "artist": "Duran Duran",
+  "original": "Come Undone",
+  "lists": [
+   "long_term#16"
+  ]
+ },
+ {
+  "title": "Cherry pie for ai qing",
+  "artist": "KID FRESINO",
+  "original": "Cherry pie for ai qing",
+  "lists": [
+   "long_term#21"
+  ]
+ },
+ {
+  "title": "Hungry Like the Wolf",
+  "artist": "Duran Duran",
+  "original": "Hungry Like the Wolf - 2009 Remaster",
+  "lists": [
+   "long_term#23"
+  ]
+ },
+ {
+  "title": "Rain Puddles",
+  "artist": "Noise and Nature",
+  "original": "Rain Puddles",
+  "lists": [
+   "long_term#24"
+  ]
+ },
+ {
+  "title": "CNW",
+  "artist": "KID FRESINO",
+  "original": "CNW",
+  "lists": [
+   "long_term#26"
+  ]
+ },
+ {
+  "title": "INVISIBLE",
+  "artist": "Duran Duran",
+  "original": "INVISIBLE",
+  "lists": [
+   "long_term#27"
+  ]
+ },
+ {
+  "title": "Save a Prayer",
+  "artist": "Duran Duran",
+  "original": "Save a Prayer - 2009 Remaster",
+  "lists": [
+   "long_term#30"
+  ]
+ },
+ {
+  "title": "Promised Land",
+  "artist": "Young Fathers",
+  "original": "Promised Land",
+  "lists": [
+   "long_term#31"
+  ]
+ },
+ {
+  "title": "A View to a Kill",
+  "artist": "Duran Duran",
+  "original": "A View to a Kill",
+  "lists": [
+   "long_term#35"
+  ]
+ },
+ {
+  "title": "Trillium",
+  "artist": "S3RL",
+  "original": "Trillium (feat. Sara)",
+  "lists": [
+   "long_term#37"
+  ]
+ },
+ {
+  "title": "Sunny",
+  "artist": "Luis Miguel",
+  "original": "Sunny",
+  "lists": [
+   "long_term#39"
+  ]
+ },
+ {
+  "title": "Fool me twice",
+  "artist": "KID FRESINO",
+  "original": "Fool me twice (feat. 5lack)",
+  "lists": [
+   "long_term#41"
+  ]
+ },
+ {
+  "title": "Rio",
+  "artist": "Duran Duran",
+  "original": "Rio - 2009 Remaster",
+  "lists": [
+   "long_term#42"
+  ]
+ },
+ {
+  "title": "Aru-2 interlude",
+  "artist": "KID FRESINO",
+  "original": "Aru-2 interlude",
+  "lists": [
+   "long_term#47"
+  ]
+ },
+ {
+  "title": "Girls on Film",
+  "artist": "Duran Duran",
+  "original": "Girls on Film - 2010 Remaster",
+  "lists": [
+   "long_term#49"
+  ]
+ }
+]

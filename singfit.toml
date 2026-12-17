@@ -1,0 +1,12 @@
+# Settings for my voice. Use with: singfit profile ... --config singfit.toml
+
+[pitch_tracking]
+# My singing starts around A#2 (nothing real between F#2 and A2). A floor of F2 stops the
+# tracker from reporting room hum and octave-too-low errors on soft, low notes.
+# A bass voice would need the default, C2.
+fmin_note = "F2"
+
+[scoring]
+# I sang along with the original records, so time spent per pitch reflects those songs' keys,
+# not where my voice is comfortable. Use range and pitch steadiness instead.
+comfort_from_usage = false
