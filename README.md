@@ -220,7 +220,9 @@ wrong or missing ones.
 
 Repeated lines help each other. A line sung several times (a chorus, a hook) is usually sung
 the same way each time: where one repeat was heard unclearly, or is outvoted by three or more
-clear ones, its words are retimed to match the others, and notes missing under one repeat are
+clear ones, its words are retimed to match the others; a repeat barely heard at all is moved
+to where its section puts it (as far from a well-heard neighbour that repeats with it as in the
+clear repeat); and notes missing under one repeat are
 copied from the repeat sung most clearly (moved to its key), but only where the voice is
 actually heard.
 

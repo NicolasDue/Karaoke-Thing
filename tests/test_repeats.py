@@ -68,3 +68,27 @@ def test_no_note_is_copied_over_one_begun_just_before_the_line():
     second = sorted((round(n.start_s, 2), n.pitch) for n in out if n.start_s >= 19.9)
     assert second[0] == (19.99, 65)
     assert all(not (n.start_s < 21.19 and n.end_s > 19.99) for n in out if n.start_s >= 20)
+
+
+def test_a_barely_heard_repeat_goes_where_its_section_puts_it():
+    from singfit.karaoke.align import Word
+    from singfit.songs.repeats import place_repeats
+
+    def line(text, start, score):
+        words = text.split()
+        return [
+            Word(w, start + 0.3 * k, start + 0.3 * k + 0.25, score) for k, w in enumerate(words)
+        ]
+
+    lines = [
+        line("where is the life", 60.0, 0.5),
+        line("gone away", 66.0, 0.5),  # clear, 1.5 s before the chorus
+        line("but i won't cry", 67.5, 0.5),
+        line("where is my friend", 130.0, 0.5),
+        line("gone away", 131.3, 0.0),  # barely heard, squeezed against the line before
+        line("but i won't cry", 136.0, 0.4),
+    ]
+    out, moved = place_repeats(lines)
+    assert moved == 1 and out[4][0].start_s == 134.5 and out[4][1].start_s == 134.8
+    lines[5] = line("but i won't cry", 136.0, 0.1)  # the chorus barely heard too: no anchor
+    assert place_repeats(lines)[1] == 0

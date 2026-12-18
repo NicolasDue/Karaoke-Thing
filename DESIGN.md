@@ -998,6 +998,17 @@ instrumental break, is this kind of error. On a 16 GB Mac, Whisper's word timest
 batches of 4 grew past 18 GB and swapped for 40 minutes without finishing a song; one 30 s
 piece at a time a song takes about a quarter of its length in under 8 GB.
 
+**Repeats keep their place in the section.** A line the model barely hears is squeezed
+against the line before it: Ordinary World's second "Gone away" (confidence 0.01) went on the
+held end of the line before, 3 s early. `repeats.place_repeats` puts such a repeat where its
+clear repeat sits against a neighbouring line that repeats with it ("Gone away" starts 1.56 s
+before "But I won't cry" in the first chorus, and so in the second). On JamendoLyrics, taking
+any clear neighbour moved six lines, three closer and three further; requiring neighbours heard
+at confidence 0.2 or more, and pairs that agree within 0.5 s, moved three: two closer, one
+0.4 s further, mean word error 0.684 s to 0.682 s. Neutral on the benchmark, then, and it fixes
+the flagged line; it is kept for that. A line that has no repeat ("And I don't", squeezed on
+"just blown away" with 14 s of silence after it) is not helped.
+
 ### 24.5 Soft notes: a learned note filter
 
 After the instrument gates, a note may still not be the lead singing words: a breath, an

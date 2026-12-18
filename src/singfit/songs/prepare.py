@@ -25,7 +25,7 @@ from .library import Given, made_paths, read_record, timing_of, write_record
 from .midi import write_midi
 from .model import Note, ParseOptions
 
-RECORD_VERSION = 6  # raise when prepare changes in a way that old results should be redone
+RECORD_VERSION = 7  # raise when prepare changes in a way that old results should be redone
 # A MIDI track with no name can only be the vocal if it is a tune of some length.
 MIN_TRACK_NOTES = 30
 MIN_TRACK_CLASSES = 5
@@ -103,7 +103,7 @@ def _time_lyrics(given: Given, vocals: Path, out: Path) -> tuple[list | None, st
         settle_on_hints,
         to_lrc,
     )
-    from .repeats import retime_repeats
+    from .repeats import place_repeats, retime_repeats
 
     timed = given.timed.read_text(encoding="utf-8-sig", errors="replace") if given.timed else ""
     if timing_of(timed) == "words":
@@ -143,6 +143,9 @@ def _time_lyrics(given: Given, vocals: Path, out: Path) -> tuple[list | None, st
     words, retimed = retime_repeats(words)
     if retimed:
         done += f"; {retimed} repeated lines timed like their other repeats"
+    words, placed = place_repeats(words)
+    if placed:
+        done += f"; {placed} repeated lines moved to where their section puts them"
     out.write_text(to_lrc(words), encoding="utf-8")
     return words, done
 

@@ -5,6 +5,8 @@ where one repeat was timed or heard worse than the others:
 
 - `retime_repeats`: its words are put at the offsets (from the line's start) that the clear
   repeats agree on, when they disagree with it by more than `RETIME_S`;
+- `place_repeats`: a repeat not heard clearly is put where its clear repeats sit against a
+  neighbouring line that repeats with them (the same section, sung again);
 - `fill_from_repeats`: where it has far fewer notes than the best repeat, the best repeat's
   notes fill its gaps, in its own key, but only where the voice is heard at that moment.
 
@@ -24,6 +26,8 @@ from .model import Note
 MIN_WORDS = 2  # shorter lines ("Yeah") repeat by chance and say little
 RETIME_S = 0.35  # a word further than this from where the other repeats put it is mistimed
 FILL_SHARE = 0.6  # a repeat with less sung time than this share of the best one has gaps
+ANCHOR_SCORE = 0.2  # place_repeats: the neighbours it goes by must be heard at least this well
+AGREE_S = 0.5  # ...and where several pairs say where, they must agree within this
 HOLD_S = 0.8  # a line's last word may be held this long after it starts
 MIN_GAP_NOTE_S = 0.1  # template notes shorter than this are not copied
 
@@ -93,6 +97,64 @@ def retime_repeats(lines: list[list[Word]]) -> tuple[list[list[Word]], int]:
             out[i] = words
             changed += 1
     return out, changed
+
+
+def place_repeats(
+    lines: list[list[Word]], anchor: float = ANCHOR_SCORE, agree: float | None = AGREE_S
+) -> tuple[list[list[Word]], int]:
+    """Repeats not heard clearly, moved to where their section puts them.
+
+    A line the model barely hears gets squeezed against the line before it (Ordinary World's
+    second "Gone away", put on the held end of the line before, 3 s early). Sections repeat
+    whole: where a clear repeat of the line starts some time before or after a neighbouring
+    line, and this repeat's neighbour has the same words and is heard clearly, this repeat
+    starts that same time from its neighbour (the median over every such pair). It moves only
+    when that is more than `RETIME_S` away, and only into the room between the line before's
+    last word and the line after. The neighbours must be heard well (`ANCHOR_SCORE`) and the
+    pairs agree (`AGREE_S`): on JamendoLyrics, trusting any clear neighbour moved six lines,
+    three closer and three further; with these, three, two closer and one 0.4 s further (mean
+    word error 0.684 s to 0.682 s). Returns the lines and how many moved.
+    """
+    out = [list(ws) for ws in lines]
+    conf = [line_confidence(ws) if ws else 0.0 for ws in lines]
+    clear = [c >= UNSURE_SCORE for c in conf]
+    moved = 0
+    for group in repeat_groups(lines):
+        for i in group:
+            if clear[i]:
+                continue
+            wanted = []
+            for r in group:
+                if r == i or not clear[r]:
+                    continue
+                for step in (1, -1):
+                    ni, nr = i + step, r + step
+                    if not (0 <= ni < len(lines) and 0 <= nr < len(lines)):
+                        continue
+                    if not lines[ni] or not lines[nr] or conf[ni] < anchor or conf[nr] < anchor:
+                        continue
+                    if _key(lines[ni]) != _key(lines[nr]):
+                        continue
+                    wanted.append(lines[ni][0].start_s + lines[r][0].start_s - lines[nr][0].start_s)
+            if not wanted:
+                continue
+            if agree is not None and max(wanted) - min(wanted) > agree:
+                continue
+            shift = median(wanted) - lines[i][0].start_s
+            if abs(shift) <= RETIME_S:
+                continue
+            before = [lines[k][-1].start_s for k in range(i) if lines[k]]
+            after = next((lines[k][0].start_s for k in range(i + 1, len(lines)) if lines[k]), None)
+            if before and lines[i][0].start_s + shift <= before[-1]:
+                continue
+            if after is not None and lines[i][-1].end_s + shift > after:
+                continue
+            out[i] = [
+                Word(w.text, round(w.start_s + shift, 3), round(w.end_s + shift, 3), w.score)
+                for w in lines[i]
+            ]
+            moved += 1
+    return out, moved
 
 
 def fill_from_repeats(
