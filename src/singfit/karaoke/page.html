@@ -210,6 +210,11 @@ const PITCH_COVER = 0.8;
 // late on the line, whichever fits best: one shift for the note, so holding a level pitch
 // through a slide is not on the line.
 const CURVE_SLACK_S = 0.02, CURVE_FULL_ST = 0.25, CURVE_ZERO_ST = 0.75;
+// Against a moving line, a moment further than CURVE_SLIP_ST from it is not counted at all (as
+// not heard): pitch detectors slip by an octave and a fifth on rough or breathy sound, for the
+// original singer as for you, and judged by distance those slips would sink a note sung right.
+// Note by note, the median pitch absorbs them in the same way.
+const CURVE_SLIP_ST = 1.5;
 // The loudness lane: your level is smoothed over LOUD_SMOOTH_S, drawn LOUD_PX_DB pixels a dB,
 // green within LOUD_NEAR_DB of the singer's line and amber within twice that.
 const LOUD_SMOOTH_S = 0.15, LOUD_PX_DB = 2.2, LOUD_NEAR_DB = 3, LOUD_REACH_S = 1.5;
@@ -804,23 +809,33 @@ function levelAt(pts, t) {
   return va + (vb - va) * (t - ta) / (tb - ta);
 }
 // How well a note was sung against the pitch line: { credit 0..1, time: how long you were heard
-// on the line }, see CURVE_SLACK_S. n.lf holds your pitch over the note, [time, pitch, seconds].
+// on the line }, see CURVE_SLACK_S. Where the line is level (it falls back to the note where it
+// cannot be followed), the note is judged as in the notes mode. n.lf holds your pitch over the note, [time, pitch, seconds].
 function lineCredit(n, cv, shift, fold) {
   if (n.lc == null) {
     const steps = Math.round(CURVE_SLACK_S / cv.dt);
     let best = null;
     for (let k = -steps; k <= steps; k++) {
       const errs = [];
-      let time = 0;
+      let time = 0, lo = Infinity, hi = -Infinity;
+      const seen = [];
       for (const [t, m, dt] of n.lf) {
         const c = curveAt(cv, t + k * cv.dt);
         if (c == null) continue;
         const want = c + shift;
-        errs.push(Math.abs((fold ? m + 12 * Math.round((want - m) / 12) : m) - want)); time += dt;
+        seen.push([(fold ? m + 12 * Math.round((want - m) / 12) : m) - want, dt]);
+        lo = Math.min(lo, c); hi = Math.max(hi, c);
+      }
+      // A level stretch of line is a note, judged as one: by your middle pitch. A moving line,
+      // by your middle distance from it, so a level pitch held through a slide is off it.
+      const level = hi - lo < 1e-6;
+      for (const [e, dt] of seen) {
+        if (level) { errs.push(e); time += dt; }
+        else if (Math.abs(e) <= CURVE_SLIP_ST) { errs.push(Math.abs(e)); time += dt; }
       }
       if (!errs.length) continue;
       errs.sort((a, b) => a - b);
-      const mid = errs[errs.length >> 1];
+      const mid = Math.abs(errs[errs.length >> 1]);
       if (best == null || mid < best.mid) best = { mid, time };
     }
     n.lc = best ? { credit: curveCredit(best.mid), time: best.time } : { credit: 0, time: 0 };

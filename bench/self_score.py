@@ -94,11 +94,13 @@ def run_page(song: Path, voice: Path, **wrong: float) -> subprocess.CompletedPro
 
 PARTS = ("pitch", "pitch_line", "on_time", "flow", "dynamics")
 # Wrong singing that must score low, and on what: the voice a semitone sharp, half a semitone
-# sharp, late, and the next song's voice in place of this one's.
+# sharp, late, and the next song's voice in place of this one's. And level notes, slides
+# ignored: right by the notes, and below the original by the pitch line.
 CONTRASTS = {
     "+1 st": ({"detune": 1.0}, ("pitch", "pitch_line")),
     "+0.5 st": ({"detune": 0.5}, ("pitch", "pitch_line")),
     "0.15 s late": ({"late": 0.15}, ("on_time",)),
+    "level notes": ({"level": 1}, ("pitch", "pitch_line")),
     "another song": ({}, PARTS),
 }
 

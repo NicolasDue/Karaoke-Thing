@@ -32,12 +32,12 @@ function constant(name) {   // a top-level const statement, by name
   return m[0];
 }
 const consts = ["PITCH_LAG", "HIT_ST", "DYN_SMOOTH_S", "DYN_MIN_VOICED_S", "DYN_MIN_NOTES",
-  "DYN_CLIP_DB", "PITCH_FULL_ST", "PITCH_COVER", "CURVE_SLACK_S", "TOL_S", "CHANCE_TRIALS", "hzToMidi"].map(constant);
+  "DYN_CLIP_DB", "PITCH_FULL_ST", "PITCH_COVER", "CURVE_SLACK_S", "CURVE_SLIP_ST", "TOL_S", "CHANCE_TRIALS", "hzToMidi"].map(constant);
 const fns = ["detectPitch", "fft", "makeOnsetDetector", "grade", "splitPhrases", "matchScore",
   "otherSounds", "bestLag", "judgePhrase", "timingTotals", "smoothLevels", "dynamicsScore", "noteCredit", "curveAt", "curveWant", "curveCredit", "lineCredit", "pitchShare"].map(grab);
 const page = new Function(`let notes = [];\n${consts.join("\n")}\n${fns.join("\n")}
   return { setNotes: n => { notes = n; }, detectPitch, makeOnsetDetector, splitPhrases, otherSounds,
-    judgePhrase, timingTotals, dynamicsScore, pitchShare, noteCredit, curveAt, curveWant, curveCredit, hzToMidi, PITCH_LAG, HIT_ST, MAX_LAG_S,
+    judgePhrase, timingTotals, dynamicsScore, pitchShare, noteCredit, curveAt, curveWant, curveCredit, lineCredit, hzToMidi, PITCH_LAG, HIT_ST, MAX_LAG_S,
     JUDGE_AFTER_S };`)();
 
 const readF32 = p => { const b = fs.readFileSync(p); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); };
@@ -48,6 +48,8 @@ const SR = 48000, HOP = SR / 60, PITCH_WIN = 4096, LEVEL_WIN = 4096;
 const START = 137;
 // Wrong singing, to check that it scores low: the voice this many semitones off, this late.
 const DETUNE = +process.env.SELF_SCORE_DETUNE || 0, LATE = +process.env.SELF_SCORE_LATE || 0;
+// LEVEL: sing each note exactly at its level pitch wherever the voice is heard, slides ignored.
+const LEVEL = !!+process.env.SELF_SCORE_LEVEL;
 
 const notes = song.notes.map((n, i) => ({ t: n[0], d: n[1], p: n[2], text: n[3] || "", sung: 0,
   off: [], ut: 0, credit: null, lf: [], lc: null, lv: song.levels ? song.levels[i] : null, pw: 0, vt: 0, heard: [],
@@ -68,9 +70,10 @@ for (let e = START + HOP; e <= x.length; e += HOP) {
   const f = e >= PITCH_WIN ? page.detectPitch(x.subarray(e - PITCH_WIN, e), SR) : null;
   recent.push(f ? page.hzToMidi(f) + DETUNE : null); if (recent.length > 3) recent.shift();
   const v = recent.filter(m => m != null).sort((a, b) => a - b);
-  const midi = v.length >= 2 ? v[Math.floor(v.length / 2)] : null;
+  const heardMidi = v.length >= 2 ? v[Math.floor(v.length / 2)] : null;
   const target = noteAt(t - page.PITCH_LAG);
   if (!target) continue;
+  const midi = LEVEL && heardMidi != null ? target.r : heardMidi;
   target.sung += dt;
   if (song.curve && midi != null) target.lf.push([t - page.PITCH_LAG, midi, dt]);   // against the pitch line
   if (midi == null) continue;
@@ -97,6 +100,7 @@ console.log(JSON.stringify({
   pitch_line: song.curve ? page.pitchShare({ cv: song.curve, shift: 0, fold: true }) : null, on_time: timing.on, flow: timing.flow, lag: timing.lag,
   dynamics: page.dynamicsScore(),
   notes: notes.map(n => ({ t: n.t, d: n.d, p: n.p, text: n.text, sung: n.sung, credit: page.noteCredit(n), ut: n.ut,
+    line: song.curve ? page.lineCredit(n, song.curve, 0, true) : null,
     r: n.r, vs: n.vs, heard: median(n.heard), lv: n.lv, level: n.vt > 0 ? 10 * Math.log10(n.pw / n.vt + 1e-12) : null,
     vt: n.vt })),
   phrases: phrases.map(p => ({ a: p.T[0], b: p.T[p.T.length - 1], n: p.T.length, on: p.on ?? null,

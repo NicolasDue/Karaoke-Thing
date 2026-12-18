@@ -1156,7 +1156,16 @@ into the voice, so it does not test on the framing the marks were chosen with.
 | after §24.7 | 67-88% | 87-93% | 87-92% | 96-99% |
 | now | 90-98% | 98-100% | 99-100% | 96-99% |
 
-LINE_RESULTS
+With the pitch line (below), the same bench, every song (`--contrast`):
+
+| singing | on pitch | by the line | on time | flow | dynamics |
+|---|---|---|---|---|---|
+| the original voice | 90-98% | 90-98% | 98-100% | 99-100% | 96-99% |
+| a semitone sharp | 0-2% | 0-3% | | | |
+| half a semitone sharp | 41-47% | 47-57% | | | |
+| 0.15 s late | | | 0-26% | | |
+| level notes, slides ignored | 99-100% | 77-93% | | | |
+| another song's voice | 1-11% | 2-11% | 3-23% | 6-32% | 0-24% |
 
 **The pitch line.** A second way to grade pitch, for voices that move between notes: the
 target is the original's pitch as a line (`heard.note_curve`: RMVPE's pitch inside each note,
@@ -1170,6 +1179,11 @@ against 0.91-0.99): any pitch finds a near point on a moving line. And averaging
 moments, not taking the note's median, cost the original 3-5 points to the page's detector
 slipping for a few frames. Where the page's own detector does not hear the original on the
 line (median further than 0.75 semitone), the note keeps a level target: 3-7% of note time.
+A level stretch of line is judged as a note (by the middle pitch, so vibrato around it is
+fine). On a moving line, a moment further than 1.5 semitones from it is not counted, as not
+heard: the page's detector slips by an octave and a fifth on rough sound (Down Under 2:06,
+"say", heard at 40 for 59 most of the note), and note grading absorbs those slips in its
+median; the line has to as well. Down Under went from 88% to 90% by the line with these two.
 
 Models are vendored as inference-only code with their MIT notices; weights load with
 `torch.load(weights_only=True)` (or safetensors), so no code runs from them. Each is

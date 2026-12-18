@@ -172,7 +172,8 @@ const html = fs.readFileSync(process.argv[2], "utf8");
 const one = name => html.match(new RegExp("const " + name + "[^;]*;"))[0];
 const from = html.indexOf("function curveAt(");
 const to = html.indexOf("// `line`: null to score note by note");
-const api = new Function(one("CURVE_SLACK_S") + one("LOUD_SMOOTH_S") + html.slice(from, to)
+const api = new Function(one("CURVE_SLACK_S") + one("CURVE_SLIP_ST") + one("LOUD_SMOOTH_S")
+  + html.slice(from, to)
   + "; return { curveAt, curveWant, curveCredit, levelAt, lineCredit };")();
 const cv = { t0: 1, dt: 0.02, m: [] };
 // a slow slide up, then nothing
@@ -189,7 +190,13 @@ console.log(JSON.stringify({
     const steep = { t0: 0, dt: 0.02, m: Array.from({ length: 20 }, (_, i) => 60 + i * 0.2) };
     const sung = f => ({ lf: steep.m.map((v, i) => [i * 0.02, f(v, i), 0.02]), lc: null });
     const late = sung((v, i) => 60 + Math.max(0, i - 1) * 0.2 + 12), level = sung(() => 62);
-    return { late: api.lineCredit(late, steep, 0, true),
+    const flat = { t0: 0, dt: 0.02, m: Array(20).fill(62) };   // a level line, sung with vibrato
+    const vib = sung((v, i) => 62 + 0.9 * Math.sin(i * 1.3));
+    vib.lc = null;
+    const wavy = api.lineCredit({ lf: vib.lf, lc: null }, flat, 0, true).credit;
+    const slips = sung((v, i) => (i % 3 ? v : v - 19));   // a third of it heard a twelfth low
+    const slipped = api.lineCredit(slips, steep, 0, true);
+    return { wavy, slipped, late: api.lineCredit(late, steep, 0, true),
       held: api.lineCredit(level, steep, 0, true),
       strict: api.lineCredit(sung(v => v + 12), steep, 0, false).credit };
   })(),
@@ -214,6 +221,9 @@ def test_the_page_follows_the_pitch_line_and_the_loudness_line(tmp_path):
     # the whole note may sit a step late on the line; a level pitch through a slide is off it
     assert got["late"]["credit"] == 1 and abs(got["late"]["time"] - 0.38) < 1e-9
     assert got["held"]["credit"] == 0 and got["strict"] == 0  # and octaves count when asked
+    assert got["wavy"] == 1  # a level line is a note: judged by the middle pitch, as notes are
+    # the detector's slips are not heard time, not wrong singing
+    assert got["slipped"]["credit"] == 1 and abs(got["slipped"]["time"] - 0.26) < 1e-9
     # between two notes' middles; before the first, in reach; too far from any: no line
     assert got["level"][:2] == [0, -3] and got["level"][2] == 3 and got["level"][3] is None
     assert got["level"][4] == 0 and got["level"][5] is None
