@@ -440,3 +440,10 @@ notes, `voice/` builds the profile, `songs/` parses song files, `scoring/` ranks
 makes the demo. Pitch trackers, song parsers, profile feature groups and score components each
 sit behind a small protocol with a registry, so timbre can be added as one more feature group
 and one more score component.
+
+## License
+
+singfit is free software under the GNU Affero General Public License, version 3 (see
+`LICENSE`). If you run a modified version for others over a network, you must offer them its
+source. The model code vendored under `src/singfit/audio/` (SOME, RMVPE, PANNs) keeps its
+original MIT notices.
