@@ -67,6 +67,25 @@
   #calibHits i { position: absolute; top: 6px; width: 14px; height: 14px; border-radius: 50%; transform: translateX(-50%); }
   #calibNum { font-size: 34px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text) !important; }
   #calib .row { display: flex; gap: 10px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+  #done { position: fixed; inset: 0; background: rgba(8, 10, 18, 0.88); display: flex; align-items: center;
+    justify-content: center; z-index: 4; padding: 16px; overflow: auto; }
+  #done .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 24px 28px;
+    max-width: 760px; width: 100%; text-align: center; }
+  #done h2 { margin: 0 0 14px; font-size: 20px; }
+  #done p { color: var(--dim); margin: 8px 0 0; font-size: 13px; }
+  #done .scores { display: flex; gap: 28px; justify-content: center; align-items: flex-end; }
+  #done .scores .stat { text-align: center; }
+  #done .scores .big b { font-size: 52px; }
+  #done .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 18px; }
+  #done figure { margin: 0; background: var(--bg); border-radius: 10px; padding: 12px 12px 6px; text-align: left; }
+  #done figcaption { color: var(--dim); font-size: 13px; margin-bottom: 4px; }
+  #done svg { display: block; width: 100%; height: auto; overflow: visible; }
+  #done svg text { fill: var(--dim); font: 11px system-ui, sans-serif; }
+  #done svg text.val { fill: var(--text); font-weight: 600; }
+  #done .empty { color: var(--dim); font-size: 13px; padding: 34px 0; text-align: center; }
+  #done .row { display: flex; gap: 10px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  #voice { width: 90px; accent-color: var(--accent); }
   #msg { padding: 0 16px 8px; color: var(--near); font-size: 13px; min-height: 20px; }
 </style>
 </head>
@@ -81,6 +100,7 @@
     <div class="stat"><b id="score">–</b><span>on pitch</span></div>
     <div class="stat" title="Share of syllables you started at the right moment"><b id="onTime">–</b><span id="onTimeInfo">on time</span></div>
     <div class="stat" title="How well your rhythm matches the original's, even if you are a little early or late overall"><b id="flow">–</b><span>flow</span></div>
+    <div class="stat" title="Whether you sing louder and softer where the original singer does. The &quot;loud&quot; lane shows their loudness as a line and yours over it; taller notes are sung louder. Only the ups and downs count, so your microphone's volume does not matter."><b id="dyn">–</b><span>dynamics</span></div>
   </div>
 </header>
 <main><canvas id="roll"></canvas></main>
@@ -102,9 +122,32 @@
     </div>
   </div>
 </div>
+<div id="done" hidden role="dialog" aria-modal="true" aria-labelledby="doneTitle">
+  <div class="card">
+    <h2 id="doneTitle"></h2>
+    <div class="scores">
+      <div class="stat big"><b id="doneScore">–</b><span>score</span></div>
+      <div class="stat"><b id="donePitch">–</b><span>on pitch</span></div>
+      <div class="stat"><b id="doneTime">–</b><span>on time</span></div>
+      <div class="stat"><b id="doneFlow">–</b><span>flow</span></div>
+      <div class="stat" title="Not part of the score yet: a new measure"><b id="doneDyn">–</b><span>dynamics</span></div>
+    </div>
+    <p id="doneNote"></p>
+    <div class="charts">
+      <figure><figcaption>This song, each time you finished it</figcaption><div id="chartSong"></div></figure>
+      <figure><figcaption>All songs, average score per day</figcaption><div id="chartDays"></div></figure>
+    </div>
+    <div class="row">
+      <button class="primary" id="doneReplay" title="Play the song back with your recorded voice over the music, with the notes and lyrics">Watch replay</button>
+      <button id="doneAgain">Sing again</button>
+      <button id="doneClose">Close</button>
+    </div>
+  </div>
+</div>
 <footer>
   <button class="primary" id="play">Start</button>
   <button id="restart">Restart</button>
+  <button id="flag" title="Mark this moment as wrong (lyrics, notes or timing), so its processing can be checked. Key: F">Flag</button>
   <span id="time">0:00 / 0:00</span>
   <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position">
   <div class="group"><span class="lbl">Key</span>
@@ -123,6 +166,8 @@
     <button id="delayFit" hidden title="Set the delay so that your average timing so far counts as exactly on time">Use my average</button>
     <span id="delayWhy" class="lbl"></span>
   </div>
+  <div class="group" id="replayGroup" hidden><span class="lbl">Replay ·</span><label for="voice">Your voice</label><input type="range" id="voice" min="0" max="150" value="100"><button id="replayEnd">Back to results</button></div>
+  <button id="curveBtn" aria-pressed="false" hidden title="Follow the singer's own pitch line, with its slides and bends, in place of level notes: your pitch is scored by how close you stay to the line">Pitch line</button>
   <button id="octave" class="on" aria-pressed="true" title="Count a note as right in any octave">Any octave</button>
 </footer>
 <script>
@@ -137,19 +182,51 @@ const COL = { bg: css("--bg"), line: css("--line"), text: css("--text"), dim: cs
 const VIEW_S = 8;         // seconds of melody on screen
 const HEAD = 0.28;        // playhead position, share of the width
 const PITCH_LAG = 0.05;    // what the pitch detector itself adds on top of the mic delay, seconds
-const HIT_ST = 0.5;       // within this many semitones counts as on pitch
+const HIT_ST = 0.5;       // within this many semitones is drawn as on pitch
+// A note's credit goes by the middle pitch you sang on it: full within PITCH_FULL_ST of the
+// singer's, none from PITCH_ZERO_ST, in proportion between.
+const PITCH_FULL_ST = 0.25, PITCH_ZERO_ST = 0.75;
+// A note counts in full once you are heard for this share of the time the singer is: the
+// detector drops moments of a voice it hears, not the same ones each time.
+const PITCH_COVER = 0.8;
+// Pitch line mode: the target is the singer's pitch as it moves, not a level note. A note is
+// judged whole, as in the other mode, but against the line: by the middle (median) distance
+// between your pitch and the line over the note, in full within CURVE_FULL_ST, nothing from
+// CURVE_ZERO_ST, in proportion between. The whole note may sit up to CURVE_SLACK_S early or
+// late on the line, whichever fits best: one shift for the note, so holding a level pitch
+// through a slide is not on the line.
+const CURVE_SLACK_S = 0.02, CURVE_FULL_ST = 0.25, CURVE_ZERO_ST = 0.75;
+// The loudness lane: your level is smoothed over LOUD_SMOOTH_S, drawn LOUD_PX_DB pixels a dB,
+// green within LOUD_NEAR_DB of the singer's line and amber within twice that.
+const LOUD_SMOOTH_S = 0.15, LOUD_PX_DB = 2.2, LOUD_NEAR_DB = 3, LOUD_REACH_S = 1.5;
 const LEAD_IN = 3;        // seconds before the first note when starting
+/* ---------- loudness ----------
+   As singfit/karaoke/loudness.py measures the original singer: K weighting (a high-pass at 38 Hz,
+   a +4 dB shelf above 1.5 kHz; Web Audio's biquads follow the same formulas), smoothed over
+   DYN_SMOOTH_S on each side, compared by the ups and downs only. Keep the two in step. */
+const DYN_SMOOTH_S = 0.5;
+const DYN_MIN_VOICED_S = 0.1;   // a note counts once you have sung this long of it
+const DYN_MIN_NOTES = 8;
+const DYN_CLIP_DB = 12;   // your levels are kept within this of your usual one, as the singer's are
 
 let song, notes, lines, shift = 0, lo = 48, hi = 72;
-let ctx = null, analyser = null, buf = null, guide = null;
+let ctx = null, analyser = null, buf = null, guide = null, levelAnalyser = null, levelBuf = null, lastDyn = 0;
 let playing = false, startedAt = 0, offset = 0, anyOctave = true;
 let trail = [], recent = [], lastFrame = 0;
+let curveMode = localStorage.getItem("singfit.curve") === "1";
+// loud: your level over time, [{t, db}]; loudEma: the smoothed level; loudSum / loudN: how far
+// your level sits from the singer's line on average, which is taken out before drawing (the
+// microphone's gain); levelPts: the singer's line, [time, dB against their usual level].
+let loud = [], loudEma = null, loudSum = 0, loudN = 0, levelPts = [];
 let musicBuf = null, musicSrc = null, musicGain = null, loadToken = 0;
 let detector = null, lastCtx = 0, micDelay = 0.06;
 let calib = null;
 let model = null, sysLoad = 0, frameAvg = 1 / 60, lastTune = 0, lastPoll = 0;
 let micTrack = null, outDevice = "", inDevice = "", trims = {}, skipped = [];
 let phrases = [], voiced = [], judgeFrom = 0, stretch = 0, avgLag = null;
+// The singer's voice, written at the song time it was sung at, so a replay lines up with the music.
+let take = null, takeSr = 0, takeBuf = null, canRecord = false, replay = false, voiceSrc = null, voiceGain = null;
+let results = [], finished = null;
 
 /* ---------- pitch detection (YIN) ---------- */
 function detectPitch(x, sr) {
@@ -292,7 +369,9 @@ function splitPhrases(times) {
 }
 // Pair each target with at most one of the singer's onsets, closest pairs first.
 // Returns [score 0..1, closeness]; closeness only settles ties between lags.
-function matchScore(T, U, lag) {
+// O: other sounds the original singer makes there that are not asked of you (breaths, sounds too
+// faint to be heard every time, voices outside the melody); making them too costs nothing.
+function matchScore(T, U, lag, O) {
   const pairs = [];
   for (let k = 0; k < T.length; k++)
     for (let j = 0; j < U.length; j++) {
@@ -307,22 +386,33 @@ function matchScore(T, U, lag) {
     usedT.add(k); usedU.add(j); sum += grade(e); close += 1 - e / TOL_S;
   }
   let extra = -T.length;
-  for (const u of U) if (u - lag > T[0] - TOL_S && u - lag < T[T.length - 1] + TOL_S) extra++;
+  for (let j = 0; j < U.length; j++) {
+    const u = U[j] - lag;
+    if (u <= T[0] - TOL_S || u >= T[T.length - 1] + TOL_S) continue;
+    if (O && !usedU.has(j) && O.some(o => Math.abs(o - u) < TOL_S)) continue;
+    extra++;
+  }
   const den = T.length + 0.5 * Math.max(0, extra);   // syllables that are not in the original cost half
   return [sum / den, close / den];
 }
-function bestLag(T, U) {
-  let [flow, close] = matchScore(T, U, 0), lag = 0;
+function otherSounds(list, others) {   // each phrase's O, see matchScore
+  for (const p of list) {
+    const a = p.T[0] - MAX_LAG_S - TOL_S, b = p.T[p.T.length - 1] + MAX_LAG_S + TOL_S;
+    p.O = (others || []).filter(o => o > a && o < b);
+  }
+}
+function bestLag(T, U, O) {
+  let [flow, close] = matchScore(T, U, 0, O), lag = 0;
   if (T.length >= 4)
     for (let i = 1; i <= Math.round(MAX_LAG_S / 0.01); i++)
       for (const l of [i * 0.01, -i * 0.01]) {
-        const [s, c] = matchScore(T, U, l);
+        const [s, c] = matchScore(T, U, l, O);
         if (s + 0.01 * c > flow + 0.01 * close + 1e-9) { flow = s; close = c; lag = l; }
       }
   return { flow, lag };
 }
-function judgePhrase(T, U) {
-  const on = matchScore(T, U, 0)[0], { flow, lag } = bestLag(T, U);
+function judgePhrase(T, U, O) {
+  const on = matchScore(T, U, 0, O)[0], { flow, lag } = bestLag(T, U, O);
   // the same number of sounds, placed at random over the phrase
   const a = T[0] - TOL_S, b = T[T.length - 1] + TOL_S;
   let count = 0;
@@ -331,7 +421,7 @@ function judgePhrase(T, U) {
   const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
   if (count) for (let i = 0; i < CHANCE_TRIALS; i++) {
     const R = Array.from({ length: count }, () => a + (b - a) * rnd());
-    chanceOn += matchScore(T, R, 0)[0] / CHANCE_TRIALS; chanceFlow += bestLag(T, R).flow / CHANCE_TRIALS;
+    chanceOn += matchScore(T, R, 0, O)[0] / CHANCE_TRIALS; chanceFlow += bestLag(T, R, O).flow / CHANCE_TRIALS;
   }
   return { on, flow, lag, chanceOn, chanceFlow };
 }
@@ -386,11 +476,24 @@ const midiToHz = m => 440 * Math.pow(2, (m - 69) / 12);
 
 /* ---------- song ---------- */
 function loadSong(i) {
-  stop();
+  stop(); endReplay(); $("done").hidden = true; take = null; takeBuf = null; finished = null;
   song = DATA.songs[i];
-  notes = song.notes.map(n => ({ t: n[0], d: n[1], p: n[2], text: n[3] || "", hits: [], sung: 0, hit: 0 }));
+  // r: the pitch the original singer sings on the note (the written note, moved by their own
+  // tuning); vs: the share of the note in which their pitch can be heard at all. Both come from
+  // singfit/karaoke/heard.py, which measures the original with this page's pitch detector.
+  notes = song.notes.map((n, i) => ({ t: n[0], d: n[1], p: n[2], text: n[3] || "", hits: [], sung: 0, off: [], ut: 0, credit: null, lf: [], lc: null,
+    r: n[2] + (song.tune ? song.tune[i] : 0), vs: song.voiced ? song.voiced[i] : 1,
+    lv: song.levels ? song.levels[i] : null, pw: 0, vt: 0 }));
+  if (song.levels) {   // what the roll draws: the singer's levels smoothed as the score smooths them
+    const known = notes.filter(n => n.lv != null);
+    const shown = smoothLevels(known.map(n => n.t + n.d / 2), known.map(n => n.lv), known.map(n => n.d));
+    known.forEach((n, i) => { n.lvShown = shown[i]; });
+    levelPts = known.map((n, i) => [n.t + n.d / 2, shown[i]]);
+  } else levelPts = [];
+  $("curveBtn").hidden = !song.curve;
   lines = song.lines; showAt = lineTimes(lines); shownLine = -2;
   phrases = splitPhrases(song.onsets && song.onsets.length ? song.onsets : notes.map(n => n.t));
+  otherSounds(phrases, song.others);
   musicBuf = null; loadToken++;
   $("musicGroup").hidden = !song.audio;
   $("vol").value = song.audio ? 0 : 25;   // with the real music, the guide tone starts silent
@@ -411,6 +514,7 @@ function loadSong(i) {
   resetScore(); updateLyrics(offset); updateClock(offset);
 }
 function setShift(v, quiet) {
+  if (replay) return;   // a replay shows the song as it was sung
   shift = Math.max(-36, Math.min(36, v));
   $("keyVal").textContent = (shift > 0 ? "+" : shift < 0 ? "−" : "") + Math.abs(shift) + " st";
   let a = Infinity, b = -Infinity;
@@ -422,8 +526,10 @@ function setShift(v, quiet) {
   }
 }
 function resetScore() {
-  for (const n of notes) { n.hits = []; n.sung = 0; n.hit = 0; }
-  trail = []; $("score").textContent = "–";
+  if (replay) return;
+  for (const n of notes) { n.hits = []; n.sung = 0; n.off = []; n.ut = 0; n.credit = null; n.pw = 0; n.vt = 0; n.lf = []; n.lc = null; }
+  loud = []; loudEma = null; loudSum = 0; loudN = 0;
+  trail = []; $("score").textContent = "–"; $("dyn").textContent = "–";
   for (const p of phrases) p.on = null;
   voiced = []; avgLag = null; judgeFrom = playing ? now() : offset; stretch++;
   updateTiming();
@@ -453,7 +559,26 @@ async function ensureAudio() {
       { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     ctx = new AudioContext();
     analyser = ctx.createAnalyser(); analyser.fftSize = 8192;
-    ctx.createMediaStreamSource(stream).connect(analyser);
+    const mic = ctx.createMediaStreamSource(stream); mic.connect(analyser);
+    const highpass = new BiquadFilterNode(ctx, { type: "highpass", frequency: 38, Q: 20 * Math.log10(0.5) });
+    const shelf = new BiquadFilterNode(ctx, { type: "highshelf", frequency: 1500, gain: 4 });
+    levelAnalyser = new AnalyserNode(ctx, { fftSize: 4096 });
+    mic.connect(highpass); highpass.connect(shelf); shelf.connect(levelAnalyser);
+    levelBuf = new Float32Array(levelAnalyser.fftSize);
+    try {
+      const code = `registerProcessor("tap", class extends AudioWorkletProcessor {
+        constructor() { super(); this.buf = new Float32Array(2048); this.n = 0; this.at = 0; }
+        process(inputs) {
+          const x = inputs[0][0]; if (!x) return true;
+          if (this.n === 0) this.at = currentTime;
+          this.buf.set(x.subarray(0, this.buf.length - this.n), this.n); this.n += x.length;
+          if (this.n >= this.buf.length) { this.port.postMessage({ at: this.at, x: this.buf.slice(0) }); this.n = 0; }
+          return true;
+        } });`;
+      await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: "application/javascript" })));
+      const tap = new AudioWorkletNode(ctx, "tap", { numberOfInputs: 1, numberOfOutputs: 0 });
+      mic.connect(tap); tap.port.onmessage = e => record(e.data.at, e.data.x); canRecord = true;
+    } catch (e) { canRecord = false; }   // no replay in this browser; everything else works
     buf = new Float32Array(analyser.fftSize);
     detector = makeOnsetDetector(ctx.sampleRate); lastCtx = ctx.currentTime;
     micTrack = stream.getAudioTracks()[0] || null;
@@ -464,6 +589,12 @@ async function ensureAudio() {
     $("msg").textContent = "Microphone not available: " + e.message + ". Allow microphone access for this page and press Start again.";
     return false;
   }
+}
+function record(at, x) {
+  if (!playing || replay || !take) return;
+  let i = Math.round((offset + (at - startedAt) - micDelay) * takeSr), from = 0;
+  if (i < 0) { from = -i; i = 0; }
+  if (from < x.length && i < take.length) take.set(x.subarray(from, from + take.length - i), i);
 }
 function scheduleGuide(from) {
   if (guide) { guide.disconnect(); guide = null; }
@@ -495,9 +626,16 @@ async function play() {
     }
   }
   if (playing) return;
-  if (offset >= duration() - 0.1) { offset = startOffset(); resetScore(); }
-  startedAt = ctx.currentTime; playing = true; scheduleGuide(offset);
-  judgeFrom = offset; voiced = []; stretch++;
+  if (offset >= duration() - 0.1) { offset = startOffset(); if (!replay) { resetScore(); if (take) take.fill(0); } }
+  if (!replay && canRecord && !take) { takeSr = ctx.sampleRate; take = new Float32Array(Math.ceil(duration() * takeSr)); }
+  startedAt = ctx.currentTime; playing = true;
+  if (!replay || !musicBuf) scheduleGuide(offset);
+  if (!replay) { judgeFrom = offset; voiced = []; stretch++; }
+  if (replay && takeBuf && offset < takeBuf.duration) {
+    voiceGain = ctx.createGain(); voiceGain.gain.value = $("voice").value / 100; voiceGain.connect(ctx.destination);
+    voiceSrc = ctx.createBufferSource(); voiceSrc.buffer = takeBuf; voiceSrc.connect(voiceGain);
+    voiceSrc.start(0, Math.max(0, offset));
+  }
   if (musicBuf && offset < musicBuf.duration) {
     musicGain = ctx.createGain(); musicGain.gain.value = $("music").value / 100; musicGain.connect(ctx.destination);
     musicSrc = ctx.createBufferSource(); musicSrc.buffer = musicBuf; musicSrc.connect(musicGain);
@@ -510,10 +648,12 @@ function stop() {
   playing = false;
   if (guide) { guide.disconnect(); guide = null; }
   if (musicSrc) { try { musicSrc.stop(); } catch (e) {} musicSrc.disconnect(); musicSrc = null; }
+  if (voiceSrc) { try { voiceSrc.stop(); } catch (e) {} voiceSrc.disconnect(); voiceSrc = null; }
   $("play").textContent = ctx ? "Play" : "Start";
 }
 function seek(t) {
-  const was = playing; stop(); offset = Math.max(0, Math.min(duration(), t)); trail = [];
+  const was = playing; stop(); offset = Math.max(0, Math.min(duration(), t));
+  if (!replay) { trail = trail.filter(p => p.t < offset); loud = loud.filter(p => p.t < offset); }   // what comes after is sung again
   updateLyrics(offset); updateClock(offset);
   if (was) play();
 }
@@ -534,47 +674,191 @@ function frame(ts) {
     if (fresh > buf.length) detector.reset();   // the page stalled and sound was missed
     const heard = detector.push(buf.subarray(Math.max(0, buf.length - fresh)), end);
     if (calib) calibStep(heard, end);
-    if (playing) for (const at of heard) {
+    if (playing && !replay) for (const at of heard) {
       const u = offset + (at - startedAt) - micDelay;
       if (u >= judgeFrom) voiced.push(u);
     }
     const f = detectPitch(buf.subarray(buf.length - 4096), ctx.sampleRate);
     recent.push(f ? hzToMidi(f) : null); if (recent.length > 3) recent.shift();
     const v = recent.filter(x => x != null).sort((a, b) => a - b);
-    if (v.length >= 2) midi = v[Math.floor(v.length / 2)];
+    if (v.length >= 2 && !replay) midi = v[Math.floor(v.length / 2)];
   }
   // What is on screen follows what is heard: sound leaves the speakers a little after it is played.
   const outLag = playing ? Math.min(0.3, ctx.outputLatency || 0) : 0;
   const ts2 = t - micDelay - PITCH_LAG;
   const target = noteAt(ts2), ref = target || nearestNote(ts2);
+  const curved = curveMode && !!song.curve;
   let shown = null, diff = null;
   if (midi != null) {
-    const want = ref.p + shift;
-    shown = anyOctave ? midi + 12 * Math.round((want - midi) / 12) : midi;
-    diff = shown - want;
+    const fold = want => anyOctave ? midi + 12 * Math.round((want - midi) / 12) : midi;
+    const onLine = song.curve ? curveWant(song.curve, ts2, midi, shift, anyOctave) : null;
+    const want = curved && onLine != null ? onLine : ref.r + shift;
+    shown = fold(want); diff = shown - want;
   }
-  if (playing) {
+  if (playing && !replay) {
     if (shown != null) trail.push({ t: ts2, m: shown, d: target ? Math.abs(diff) : null });
-    while (trail.length && trail[0].t < t - VIEW_S) trail.shift();
+    let power = null;
+    if (midi != null && levelAnalyser) {   // your loudness, while your voice is heard
+      levelAnalyser.getFloatTimeDomainData(levelBuf);
+      let e = 0;
+      for (let i = 0; i < levelBuf.length; i++) e += levelBuf[i] * levelBuf[i];
+      power = e / levelBuf.length;
+      const db = 10 * Math.log10(power + 1e-12);
+      loudEma = loudEma == null || !loud.length || ts2 - loud[loud.length - 1].t > 0.3 ? db
+        : loudEma + (db - loudEma) * Math.min(1, dt / LOUD_SMOOTH_S);
+      loud.push({ t: ts2, db: loudEma });
+      const theirs = levelAt(levelPts, ts2);
+      if (theirs != null) { loudSum += loudEma - theirs; loudN++; }
+    }
     if (target) {
       target.sung += dt;
-      if (shown != null && Math.abs(diff) <= HIT_ST) {
-        target.hit += dt;
+      if (power != null) { target.pw += power * dt; target.vt += dt; }
+      if (shown != null) {   // against the note, whichever mode is shown
+        const want = target.r + shift;
+        target.off.push((anyOctave ? midi + 12 * Math.round((want - midi) / 12) : midi) - want);
+        target.ut += dt; target.credit = null;
+      }
+      if (song.curve && midi != null) { target.lf.push([ts2, midi, dt]); target.lc = null; }   // and the line
+      if (!curved && shown != null && Math.abs(diff) <= HIT_ST) {
         const last = target.hits[target.hits.length - 1];
         if (last && ts2 - last[1] < 0.12) last[1] = ts2; else target.hits.push([ts2 - dt, ts2]);
       }
     }
-    judgeTiming(t - micDelay);
-    if (t >= duration()) { stop(); offset = duration(); }
-    updateScore(); updateLyrics(t - outLag); updateClock(t);
+    judgeTiming(t - micDelay); updateScore();
+  }
+  if (playing) {
+    updateLyrics(t - outLag); updateClock(t);
+    if (t >= duration()) { stop(); offset = duration(); if (replay) { endReplay(); showDone(); } else finish(); }
   }
   updateTuner(midi, target || (midi != null ? ref : null), diff);
   draw(t - outLag, shown, diff, target);
 }
 function updateScore() {
-  let sung = 0, hit = 0;
-  for (const n of notes) { sung += n.sung; hit += n.hit; }
-  $("score").textContent = sung > 0.5 ? Math.round(100 * hit / sung) + "%" : "–";
+  const share = pitchShare(curveMode ? lineArgs() : null);
+  $("score").textContent = share == null ? "–" : Math.round(100 * share) + "%";
+  if (performance.now() - lastDyn > 500) {
+    lastDyn = performance.now();
+    const d = dynamicsScore();
+    $("dyn").textContent = d == null ? "–" : Math.round(100 * d) + "%";
+  }
+}
+// On pitch: each note is judged whole, by the middle (median) pitch you sang on it against the
+// singer's, and counts for the time the singer's pitch can be heard in it, as far as you sang
+// that long. A voice moves inside a note (it glides in, it wavers), the original singer's too:
+// graded moment by moment against a level bar, the singer's own voice lost a quarter of the
+// time. Consonants and breath have no pitch, for them as for you, and are not graded.
+function noteCredit(n) {
+  if (n.credit == null) {
+    if (!n.off.length) return 0;
+    const s = [...n.off].sort((a, b) => a - b), d = Math.abs(s[s.length >> 1]);
+    n.credit = d <= PITCH_FULL_ST ? 1 : d >= PITCH_ZERO_ST ? 0 : (PITCH_ZERO_ST - d) / (PITCH_ZERO_ST - PITCH_FULL_ST);
+  }
+  return n.credit;
+}
+// The singer's pitch line (song.curve) at time t, or null where there is none.
+function curveAt(cv, t) {
+  const v = cv.m[Math.round((t - cv.t0) / cv.dt)];
+  return v == null ? null : v;
+}
+// The point of the line within CURVE_SLACK_S of t that is closest to the pitch m you sing
+// (in any octave when `fold`), moved by the key shift; null where there is no line.
+function curveWant(cv, t, m, shift, fold) {
+  const steps = Math.round(CURVE_SLACK_S / cv.dt);
+  let best = null, least = Infinity;
+  for (let k = -steps; k <= steps; k++) {
+    const c = curveAt(cv, t + k * cv.dt);
+    if (c == null) continue;
+    const want = c + shift, e = Math.abs((fold ? m + 12 * Math.round((want - m) / 12) : m) - want);
+    if (e < least) { least = e; best = want; }
+  }
+  return best;
+}
+function curveCredit(e) {
+  e = Math.abs(e);
+  return e <= CURVE_FULL_ST ? 1 : e >= CURVE_ZERO_ST ? 0 : (CURVE_ZERO_ST - e) / (CURVE_ZERO_ST - CURVE_FULL_ST);
+}
+// The singer's loudness line at time t: between the notes' middles, null further than
+// LOUD_REACH_S from any.
+function levelAt(pts, t) {
+  let a = 0, b = pts.length - 1;
+  if (b < 0) return null;
+  while (b - a > 1) { const m = (a + b) >> 1; if (pts[m][0] <= t) a = m; else b = m; }
+  const [ta, va] = pts[a], [tb, vb] = pts[b];
+  if (t <= ta) return ta - t <= LOUD_REACH_S ? va : null;
+  if (t >= tb) return t - tb <= LOUD_REACH_S ? vb : null;
+  if (tb - ta > 2 * LOUD_REACH_S) return t - ta <= LOUD_REACH_S ? va : tb - t <= LOUD_REACH_S ? vb : null;
+  return va + (vb - va) * (t - ta) / (tb - ta);
+}
+// How well a note was sung against the pitch line: { credit 0..1, time: how long you were heard
+// on the line }, see CURVE_SLACK_S. n.lf holds your pitch over the note, [time, pitch, seconds].
+function lineCredit(n, cv, shift, fold) {
+  if (n.lc == null) {
+    const steps = Math.round(CURVE_SLACK_S / cv.dt);
+    let best = null;
+    for (let k = -steps; k <= steps; k++) {
+      const errs = [];
+      let time = 0;
+      for (const [t, m, dt] of n.lf) {
+        const c = curveAt(cv, t + k * cv.dt);
+        if (c == null) continue;
+        const want = c + shift;
+        errs.push(Math.abs((fold ? m + 12 * Math.round((want - m) / 12) : m) - want)); time += dt;
+      }
+      if (!errs.length) continue;
+      errs.sort((a, b) => a - b);
+      const mid = errs[errs.length >> 1];
+      if (best == null || mid < best.mid) best = { mid, time };
+    }
+    n.lc = best ? { credit: curveCredit(best.mid), time: best.time } : { credit: 0, time: 0 };
+  }
+  return n.lc;
+}
+// `line`: null to score note by note; { cv, shift, fold } to score against the pitch line. Either
+// way a note counts for the time the singer's pitch is heard in it, as far as you sang that long.
+function pitchShare(line) {
+  let can = 0, hit = 0;
+  if (line) {
+    for (const n of notes) {
+      const c = n.vs * n.sung, got = lineCredit(n, line.cv, line.shift, line.fold);
+      can += c; hit += got.credit * Math.min(got.time / PITCH_COVER, c);
+    }
+    return can > 0.5 ? hit / can : null;
+  }
+  for (const n of notes) {
+    const c = n.vs * n.sung;
+    can += c; hit += noteCredit(n) * Math.min(n.ut / PITCH_COVER, c);
+  }
+  return can > 0.5 ? hit / can : null;
+}
+// How closely your loudness follows the singer's, from note to note: the correlation of the two,
+// each smoothed the same way (over the notes centred within DYN_SMOOTH_S, weighted by how long
+// you sang them), 0 when they do not go together. A share, not a dB error: the microphone's gain
+// and your distance from it do not change it.
+function smoothLevels(c, v, w) {
+  const out = [];
+  for (let i = 0, a = 0, b = 0; i < c.length; i++) {
+    while (c[a] < c[i] - DYN_SMOOTH_S) a++;
+    while (b < c.length && c[b] <= c[i] + DYN_SMOOTH_S) b++;
+    let s = 0, sw = 0;
+    for (let j = a; j < b; j++) { s += v[j] * w[j]; sw += w[j]; }
+    out.push(sw > 0 ? s / sw : v[i]);
+  }
+  return out;
+}
+function dynamicsScore() {
+  const J = notes.filter(n => n.lv != null && n.vt >= DYN_MIN_VOICED_S);
+  if (J.length < DYN_MIN_NOTES) return null;
+  const c = J.map(n => n.t + n.d / 2), w = J.map(n => n.vt);
+  const u = J.map(n => 10 * Math.log10(n.pw / n.vt + 1e-12));
+  const mid = [...u].sort((x, y) => x - y)[u.length >> 1];
+  const us = smoothLevels(c, u.map(x => Math.max(mid - DYN_CLIP_DB, Math.min(mid + DYN_CLIP_DB, x))), w);
+  const ts = smoothLevels(c, J.map(n => n.lv), w);
+  let W = 0, mu = 0, mt = 0;
+  J.forEach((n, i) => { W += w[i]; mu += w[i] * us[i]; mt += w[i] * ts[i]; });
+  mu /= W; mt /= W;
+  let suu = 0, stt = 0, sut = 0;
+  J.forEach((n, i) => { const x = us[i] - mu, y = ts[i] - mt; suu += w[i] * x * x; stt += w[i] * y * y; sut += w[i] * x * y; });
+  return suu > 0 && stt > 0 ? Math.max(0, sut / Math.sqrt(suu * stt)) : null;
 }
 function judgeTiming(heardUntil) {
   let changed = false;
@@ -585,7 +869,7 @@ function judgeTiming(heardUntil) {
     p.seen = stretch;
     if (a - MAX_LAG_S < judgeFrom) continue;   // started before this stretch of singing: not judged
     const U = voiced.filter(u => u > a - JUDGE_AFTER_S && u < b + JUDGE_AFTER_S);
-    Object.assign(p, judgePhrase(p.T, U)); changed = true;
+    Object.assign(p, judgePhrase(p.T, U, p.O)); changed = true;
   }
   if (changed) updateTiming();
 }
@@ -690,6 +974,115 @@ async function learnDelay(r) {
 function trimDelay(by) {
   const key = deviceKey(); trims[key] = (trims[key] || 0) + by; store("singfit.delayTrim", trims); tuneDelay();
 }
+/* ---------- end of a song: the score, progress, replay ---------- */
+const MIN_SUNG_SHARE = 0.5;   // a song counts as finished when at least this much of it was played through
+function overall(r) {
+  const parts = [r.pitch, r.on_time, r.flow].filter(v => v != null);
+  return parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : null;
+}
+// Points for the two charts: this song attempt by attempt, and the mean of all songs for each day.
+function songPoints(rows, title) {
+  return rows.filter(r => r.song === title).map((r, i) => ({ x: i, y: 100 * r.score, label: r.at.replace("T", " ").slice(0, 16) }));
+}
+function dayPoints(rows) {
+  const days = new Map();
+  for (const r of rows) { const d = r.at.slice(0, 10); if (!days.has(d)) days.set(d, []); days.get(d).push(r.score); }
+  const keys = [...days.keys()].sort(), first = keys.length ? Date.parse(keys[0]) : 0;
+  return keys.map(d => ({ x: Math.round((Date.parse(d) - first) / 864e5), label: d,
+    y: 100 * days.get(d).reduce((a, b) => a + b, 0) / days.get(d).length, n: days.get(d).length }));
+}
+function lineChart(el, pts, one) {
+  el.innerHTML = "";
+  if (!pts.length) { el.innerHTML = '<div class="empty">Nothing yet. Finish a song to start the line.</div>'; return; }
+  const NS = "http://www.w3.org/2000/svg", Wc = 340, Hc = 170, L = 30, R = 34, T = 14, B = 24;
+  const mk = (tag, attrs, text) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; return n; };
+  const span = Math.max(pts[pts.length - 1].x - pts[0].x, 1);
+  const px = p => pts.length === 1 ? (L + Wc - R) / 2 : L + (Wc - L - R) * (p.x - pts[0].x) / span;
+  const py = v => T + (Hc - T - B) * (1 - v / 100);
+  const svg = mk("svg", { viewBox: `0 0 ${Wc} ${Hc}`, role: "img",
+    "aria-label": pts.map(p => p.label + ": " + Math.round(p.y)).join(", ") });
+  for (const v of [0, 50, 100]) {
+    svg.appendChild(mk("line", { x1: L, x2: Wc - R, y1: py(v), y2: py(v), stroke: COL.line, "stroke-width": 1 }));
+    svg.appendChild(mk("text", { x: L - 6, y: py(v) + 4, "text-anchor": "end" }, v));
+  }
+  svg.appendChild(mk("text", { x: px(pts[0]), y: Hc - 6, "text-anchor": pts.length === 1 ? "middle" : "start" }, pts[0].label.slice(0, 10)));
+  if (pts.length > 1) svg.appendChild(mk("text", { x: px(pts[pts.length - 1]), y: Hc - 6, "text-anchor": "end" }, pts[pts.length - 1].label.slice(0, 10)));
+  if (pts.length > 1) svg.appendChild(mk("polyline", { points: pts.map(p => px(p) + "," + py(p.y)).join(" "), fill: "none",
+    stroke: COL.accent, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+  for (const p of pts) svg.appendChild(mk("circle", { cx: px(p), cy: py(p.y), r: pts.length > 24 ? 2.5 : 4, fill: COL.accent, stroke: COL.bg, "stroke-width": 2 }));
+  const last = pts[pts.length - 1];
+  svg.appendChild(mk("text", { x: px(last) + 8, y: py(last.y) + 4, class: "val" }, Math.round(last.y)));
+  // hover: the nearest point, with its date and value
+  const cross = mk("line", { y1: T, y2: Hc - B, stroke: COL.dim, "stroke-width": 1, visibility: "hidden" });
+  const tip = mk("text", { y: T - 3, class: "val", visibility: "hidden" });
+  svg.appendChild(cross); svg.appendChild(tip);
+  svg.onmousemove = e => {
+    const box = svg.getBoundingClientRect(), mx = (e.clientX - box.left) * Wc / box.width;
+    let near = pts[0]; for (const p of pts) if (Math.abs(px(p) - mx) < Math.abs(px(near) - mx)) near = p;
+    cross.setAttribute("x1", px(near)); cross.setAttribute("x2", px(near)); cross.setAttribute("visibility", "visible");
+    tip.textContent = near.label + " · " + Math.round(near.y) + (near.n ? " · " + near.n + (near.n === 1 ? " song" : " songs") : "");
+    tip.setAttribute("x", Math.min(Math.max(px(near), L + 70), Wc - R - 40)); tip.setAttribute("text-anchor", "middle"); tip.setAttribute("visibility", "visible");
+  };
+  svg.onmouseleave = () => { cross.setAttribute("visibility", "hidden"); tip.setAttribute("visibility", "hidden"); };
+  el.appendChild(svg);
+  if (pts.length === 1) { const n = document.createElement("p"); n.textContent = one; el.appendChild(n); }
+}
+async function finish() {
+  let sung = 0, total = 0;
+  for (const n of notes) { sung += n.sung; total += n.d; }
+  const r = timingTotals(phrases);
+  const line = lineArgs(), curved = curveMode && !!line;
+  finished = { song: song.title, pitch: pitchShare(curved ? line : null), on_time: r.on, flow: r.flow,
+    dynamics: dynamicsScore(), pitch_notes: pitchShare(null), pitch_line: line ? pitchShare(line) : null,
+    pitch_mode: curved ? "line" : "notes", shift, saved: false, note: "" };
+  if (take) { takeBuf = ctx.createBuffer(1, take.length, takeSr); takeBuf.copyToChannel(take, 0); }
+  if (overall(finished) == null || sung < MIN_SUNG_SHARE * total) {
+    finished.note = "Not saved: less than half of the song was played through.";
+  } else {
+    try {
+      const reply = await fetch("/scores", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(finished) });
+      if (!reply.ok) throw new Error(reply.status);
+      results = await reply.json(); finished.saved = true;
+    } catch (e) { finished.note = "This score could not be saved (" + e.message + ")."; }
+  }
+  if (!finished.saved) try { results = await (await fetch("/scores")).json(); } catch (e) {}
+  showDone();
+}
+function showDone() {
+  if (!finished) return;
+  const pct = v => v == null ? "–" : Math.round(100 * v) + "%", all = overall(finished);
+  $("doneTitle").textContent = finished.song;
+  $("doneScore").textContent = all == null ? "–" : Math.round(100 * all);
+  $("donePitch").textContent = pct(finished.pitch); $("doneTime").textContent = pct(finished.on_time); $("doneFlow").textContent = pct(finished.flow);
+  $("doneDyn").textContent = pct(finished.dynamics);
+  const mine = songPoints(results, finished.song);
+  let note = finished.note;
+  if (!note && mine.length > 1) {
+    const before = mine.slice(0, -1).map(p => p.y), best = Math.max(...before), now = mine[mine.length - 1].y;
+    note = now > best ? "Your best on this song so far (before: " + Math.round(best) + ")."
+      : "Your best on this song: " + Math.round(best) + ". Last time: " + Math.round(before[before.length - 1]) + ".";
+  }
+  $("doneNote").textContent = note || "The score is the average of the three numbers beside it.";
+  lineChart($("chartSong"), mine, "First time. Sing it again to see a line.");
+  lineChart($("chartDays"), dayPoints(results), "One day so far. Come back tomorrow for a line.");
+  $("doneReplay").disabled = !takeBuf;
+  $("doneReplay").title = takeBuf ? "Play the song back with your recorded voice over the music, with the notes and lyrics"
+    : "Your voice could not be recorded in this browser";
+  $("done").hidden = false; $("doneReplay").focus();
+}
+function startReplay() {
+  if (!takeBuf) return;
+  $("done").hidden = true; replay = true; $("replayGroup").hidden = false;
+  offset = startOffset(); updateLyrics(offset); updateClock(offset); play();
+}
+function endReplay() {
+  if (!replay) return;
+  stop(); replay = false; $("replayGroup").hidden = true;
+}
+function singAgain() {
+  endReplay(); $("done").hidden = true;
+  offset = startOffset(); resetScore(); if (take) take.fill(0); updateLyrics(offset); updateClock(offset); play();
+}
 function updateTuner(midi, ref, diff) {
   const dot = $("tunerDot");
   if (midi == null) { $("sungNote").textContent = "–"; $("sungInfo").textContent = "your note"; dot.style.background = COL.dim; dot.style.left = "50%"; return; }
@@ -742,7 +1135,8 @@ function resize() {
 new ResizeObserver(resize).observe(canvas);
 function draw(t, shown, diff, target) {
   if (!W || !notes) return;
-  const GUT = 44, rows = hi - lo + 1, rowH = (H - 50) / rows;
+  const GUT = 44, rows = hi - lo + 1, rowH = (H - 122) / rows;
+  const curved = curveMode && !!song.curve;
   const x = time => GUT + (W - GUT) * (HEAD + (time - t) / VIEW_S);
   const y = m => 8 + (hi - m + 0.5) * rowH;
   g.fillStyle = COL.bg; g.fillRect(0, 0, W, H);
@@ -758,23 +1152,70 @@ function draw(t, shown, diff, target) {
   g.textAlign = "left"; g.font = "13px system-ui, sans-serif";
   for (const n of notes) {
     if (n.t + n.d < t0) continue; if (n.t > t1) break;
-    const xa = Math.max(x(n.t), GUT), xb = x(n.t + n.d), yy = y(n.p + shift) - h / 2;
+    // Taller where the singer sings louder: full height 6 dB over their usual level, half 9 dB under.
+    const hn = n.lvShown == null ? h : h * Math.max(0.5, Math.min(1, 0.8 + n.lvShown / 30));
+    const xa = Math.max(x(n.t), GUT), xb = x(n.t + n.d), yy = y(n.r + shift) - hn / 2;   // where it is graded
     if (xb <= GUT) continue;
-    g.fillStyle = COL.note; rr(xa, yy, Math.max(xb - xa - 1, 2), h, 4); g.fill();
+    g.globalAlpha = curved ? 0.28 : 1;   // with the pitch line, the notes are only a guide
+    g.fillStyle = COL.note; rr(xa, yy, Math.max(xb - xa - 1, 2), hn, 4); g.fill();
+    g.globalAlpha = 1;
     g.fillStyle = COL.hit;
     for (const [a, b] of n.hits) {
       const ha = Math.max(x(Math.max(a, n.t)), GUT), hb = x(Math.min(b, n.t + n.d));
-      if (hb > ha) { rr(ha, yy, Math.max(hb - ha, 2), h, 4); g.fill(); }
+      if (hb > ha) { rr(ha, yy, Math.max(hb - ha, 2), hn, 4); g.fill(); }
     }
     if (n.text && x(n.t) >= GUT) { g.fillStyle = n.t <= t ? COL.text : COL.dim; g.fillText(n.text.trim(), x(n.t), yy - 9); }
+  }
+  if (curved) {   // the singer's pitch line
+    const cv = song.curve, last = cv.m.length - 1;
+    const i0 = Math.max(0, Math.floor((t0 - cv.t0) / cv.dt)), i1 = Math.min(last, Math.ceil((t1 - cv.t0) / cv.dt));
+    g.strokeStyle = COL.note; g.lineWidth = 5; g.lineCap = "round"; g.lineJoin = "round";
+    g.beginPath();
+    for (let i = i0, pen = false; i <= i1; i++) {
+      const v = cv.m[i], px = x(cv.t0 + i * cv.dt);
+      if (v == null || px < GUT) { pen = false; continue; }
+      if (pen) g.lineTo(px, y(v + shift)); else { g.moveTo(px, y(v + shift)); pen = true; }
+    }
+    g.stroke();
   }
   // what was sung
   g.lineWidth = 3; g.lineCap = "round";
   for (let i = 1; i < trail.length; i++) {
     const a = trail[i - 1], b = trail[i];
-    if (b.t - a.t > 0.12 || Math.abs(b.m - a.m) > 3 || x(a.t) < GUT) continue;
+    if (b.t < t0 || a.t > t1 || b.t - a.t > 0.12 || b.t < a.t || Math.abs(b.m - a.m) > 3 || x(a.t) < GUT) continue;
     g.strokeStyle = b.d == null ? COL.dim : b.d <= HIT_ST ? COL.hit : b.d <= 1 ? COL.near : COL.off;
     g.beginPath(); g.moveTo(x(a.t), y(a.m)); g.lineTo(x(b.t), y(b.m)); g.stroke();
+  }
+  // loudness lane: the singer's loudness as a line, yours over it. Yours is drawn against your
+  // own average so far, so the microphone's gain does not move it.
+  const vy = H - 76, vdb = d => vy - LOUD_PX_DB * Math.max(-12, Math.min(12, d));
+  g.fillStyle = COL.dim; g.font = "11px system-ui, sans-serif"; g.textAlign = "right"; g.fillText("loud", GUT - 8, vy);
+  g.strokeStyle = COL.line; g.lineWidth = 1; g.beginPath(); g.moveTo(GUT, vy + 0.5); g.lineTo(W, vy + 0.5); g.stroke();
+  if (levelPts.length) {
+    g.strokeStyle = COL.note; g.lineWidth = 3; g.lineJoin = "round"; g.beginPath();
+    let pen = false, before = null;
+    for (const [at, v] of levelPts) {
+      if (at < t0) { before = at; continue; }
+      if (at > t1) break;
+      const px = x(at);
+      if (px < GUT) { before = at; continue; }
+      if (pen && at - before <= 2 * LOUD_REACH_S) g.lineTo(px, vdb(v)); else { g.moveTo(px - 3, vdb(v)); g.lineTo(px, vdb(v)); pen = true; }
+      before = at;
+    }
+    g.stroke();
+    const mine = loudN ? loudSum / loudN : 0;
+    g.lineWidth = 2.5;
+    for (let i = 1; i < loud.length; i++) {
+      const a = loud[i - 1], b = loud[i];
+      if (b.t < t0 || a.t > t1 || b.t - a.t > 0.12 || b.t < a.t || x(a.t) < GUT) continue;
+      const theirs = levelAt(levelPts, b.t), off = theirs == null ? null : Math.abs(b.db - mine - theirs);
+      g.strokeStyle = off == null ? COL.dim : off <= LOUD_NEAR_DB ? COL.hit : off <= 2 * LOUD_NEAR_DB ? COL.near : COL.off;
+      g.beginPath(); g.moveTo(x(a.t), vdb(a.db - mine)); g.lineTo(x(b.t), vdb(b.db - mine)); g.stroke();
+    }
+    if (loud.length && t - loud[loud.length - 1].t < 0.2 + PITCH_LAG + 0.3) {   // your level now
+      const b = loud[loud.length - 1];
+      if (x(b.t) >= GUT) { g.fillStyle = COL.text; g.beginPath(); g.arc(x(b.t), vdb(b.db - mine), 4, 0, 7); g.fill(); }
+    }
   }
   // rhythm lane: the original's syllable starts as bars, yours as dots
   const ly = H - 22;
@@ -799,7 +1240,7 @@ function draw(t, shown, diff, target) {
   g.beginPath(); g.moveTo(px, 0); g.lineTo(px, H - 4); g.stroke(); g.globalAlpha = 1;
   if (shown != null) {
     const c = !target ? COL.accent : Math.abs(diff) <= HIT_ST ? COL.hit : Math.abs(diff) <= 1 ? COL.near : COL.off;
-    const yy = Math.max(8, Math.min(H - 46, y(shown)));
+    const yy = Math.max(8, Math.min(H - 118, y(shown)));
     g.fillStyle = c; g.globalAlpha = 0.25; g.beginPath(); g.arc(px, yy, 13, 0, 7); g.fill();
     g.globalAlpha = 1; g.beginPath(); g.arc(px, yy, 6, 0, 7); g.fill();
   }
@@ -823,7 +1264,7 @@ const sel = $("song");
 DATA.songs.forEach((s, i) => { const o = document.createElement("option"); o.value = i; o.textContent = s.title + (s.lines.length ? "" : "  (no lyrics)"); sel.appendChild(o); });
 sel.onchange = () => loadSong(+sel.value);
 $("play").onclick = () => playing ? stop() : play();
-$("restart").onclick = () => { const was = playing; stop(); offset = startOffset(); resetScore(); updateLyrics(offset); updateClock(offset); if (was) play(); };
+$("restart").onclick = () => { const was = playing; stop(); offset = startOffset(); if (!replay) { resetScore(); if (take) take.fill(0); } updateLyrics(offset); updateClock(offset); if (was) play(); };
 $("seek").oninput = e => seek(duration() * e.target.value / 1000);
 $("keyDown").onclick = () => setShift(shift - 1);
 $("keyUp").onclick = () => setShift(shift + 1);
@@ -837,15 +1278,46 @@ $("recalibrate").onclick = () => openCalib();
 $("calibDone").onclick = () => closeCalib(true);
 $("calibSkip").onclick = () => closeCalib(false);
 $("calibAgain").onclick = () => { closeCalib(null); openCalib(); };
-$("octave").onclick = e => { anyOctave = !anyOctave; e.target.classList.toggle("on", anyOctave); e.target.setAttribute("aria-pressed", anyOctave); };
+$("voice").oninput = e => { if (voiceGain) voiceGain.gain.value = e.target.value / 100; };
+$("doneReplay").onclick = startReplay;
+$("doneAgain").onclick = singAgain;
+$("doneClose").onclick = () => { $("done").hidden = true; };
+$("replayEnd").onclick = () => { endReplay(); showDone(); };
+const lineArgs = () => song && song.curve ? { cv: song.curve, shift, fold: anyOctave } : null;
+function showCurveMode() {
+  $("curveBtn").classList.toggle("on", curveMode); $("curveBtn").setAttribute("aria-pressed", curveMode);
+}
+$("curveBtn").onclick = () => {   // both scores are kept all along: switching shows the other
+  curveMode = !curveMode; localStorage.setItem("singfit.curve", curveMode ? "1" : "0");
+  showCurveMode(); updateScore();
+};
+showCurveMode();
+$("octave").onclick = e => { anyOctave = !anyOctave; if (notes) for (const n of notes) n.lc = null; e.target.classList.toggle("on", anyOctave); e.target.setAttribute("aria-pressed", anyOctave); };
+async function flag() {
+  if (!song) return;
+  const t = Math.max(0, now() - 1.0);  // the moment noticed, a little before the key press
+  const line = shownLine >= 0 ? lines[shownLine].map(s => s[1]).join("") : "";
+  const at = Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+  try {
+    const r = await fetch("/flags", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ song: song.title, t, line }) });
+    if (!r.ok) throw new Error(r.status);
+    $("msg").textContent = "Flagged " + at + ". Keep singing; flag as many spots as you like.";
+  } catch (e) {
+    $("msg").textContent = "Could not save the flag at " + at + ".";
+  }
+}
+$("flag").onclick = flag;
 document.addEventListener("keydown", e => {
   if (calib) { if (e.code === "Escape") closeCalib(null); return; }
+  if (!$("done").hidden) { if (e.code === "Escape") $("done").hidden = true; return; }
   if (["INPUT", "SELECT", "BUTTON"].includes(e.target.tagName)) return;
   if (e.code === "Space") { e.preventDefault(); $("play").click(); }
   else if (e.code === "ArrowLeft") seek(now() - 5);
   else if (e.code === "ArrowRight") seek(now() + 5);
   else if (e.code === "ArrowUp") setShift(shift + 1);
   else if (e.code === "ArrowDown") setShift(shift - 1);
+  else if (e.code === "KeyF") flag();
 });
 loadSong(0);
 requestAnimationFrame(frame);

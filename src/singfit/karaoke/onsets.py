@@ -90,6 +90,58 @@ def detect_onsets(audio: np.ndarray, sr: int) -> list[float]:
     return pick_onsets(strength, level, frame_s)
 
 
+STEADY_SHIFTS = (0.25, 0.5, 0.75)  # of a hop
+STEADY_RATE = 48000  # the other usual microphone rate
+STEADY_S = 0.035  # the page's FULL_S: found again within the time that earns full marks
+
+
+def _moved(audio: np.ndarray, sr: int, share: float) -> np.ndarray:
+    """Onsets of the sound with its start moved by `share` of a hop, on the sound's own clock."""
+    k = round(share * (window_size(sr) // HOPS_PER_WINDOW))
+    found = detect_onsets(np.concatenate([np.zeros(k, np.float32), audio]), sr)
+    return np.array(found) - k / sr
+
+
+def steady_onsets(
+    audio: np.ndarray, sr: int, other: np.ndarray | None = None, other_sr: int = STEADY_RATE
+) -> tuple[list[float], list[float]]:
+    """(steady onsets, the other onsets). Steady: those of `detect_onsets` found again, within
+    `STEADY_S`, wherever the analysis frames fall: with the sound moved by each of
+    `STEADY_SHIFTS`, and in `other`, the same sound at another sample rate, moved or not.
+    The others are every onset found in any of those that is not near a steady one.
+
+    A tenth of the onsets are borderline: found or not, or tens of milliseconds elsewhere,
+    according to where the frames fall, and the microphone's frames fall anywhere, at its own
+    rate. A singer cannot be marked on those: they are neither asked for nor counted against
+    whoever makes them (the page's `matchScore`).
+    """
+    audio = np.asarray(audio, dtype=np.float32)
+    base = detect_onsets(audio, sr)
+    again = [_moved(audio, sr, share) for share in STEADY_SHIFTS]
+    if other is not None:
+        other = np.asarray(other, dtype=np.float32)
+        again += [_moved(other, other_sr, share) for share in (0.0, 0.5)]
+    steady = [t for t in base if all(len(f) and np.min(np.abs(f - t)) <= STEADY_S for f in again)]
+    kept = np.array(steady)
+    rest: list[float] = []
+    for t in sorted([*base, *(float(t) for f in again for t in f)]):
+        if len(kept) and np.min(np.abs(kept - t)) <= STEADY_S:
+            continue
+        if rest and t - rest[-1] <= STEADY_S:
+            continue
+        rest.append(float(t))
+    return steady, rest
+
+
+def marks_of_file(path: str | Path) -> tuple[list[float], list[float]]:
+    """`steady_onsets` of an audio file (any format ffmpeg reads), mixed to mono."""
+    from ..audio.separate import load_stereo
+
+    return steady_onsets(
+        load_stereo(path, SR).mean(axis=0), SR, load_stereo(path, STEADY_RATE).mean(axis=0)
+    )
+
+
 def onsets_of_file(path: str | Path) -> list[float]:
     """Onsets of an audio file (any format ffmpeg reads), mixed to mono."""
     from ..audio.separate import load_stereo

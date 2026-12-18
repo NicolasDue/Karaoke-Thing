@@ -6,12 +6,14 @@ __pycache__/
 dist/
 
 # Third-party song files (downloaded, not ours to redistribute)
-songs/midi/
-songs/vocals/
+songs/catalog/midi/
+songs/catalog/vocals/
 recordings/
 voice.json
-songs/audio/
-songs/extracted/
+
+# The user's own song files, and what singfit makes from them
+songs/source/
+songs/generated/
 
 # macOS folder metadata
 .DS_Store

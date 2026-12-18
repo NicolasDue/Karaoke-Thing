@@ -1,0 +1,13 @@
+song,method,reference_s,recall,pitch_ok,chroma_ok,overall,extra_s,precision
+Ordinary World,pyin,165.3,0.672,0.63,0.637,0.424,66.3,0.635
+Ordinary World,pyin_all,165.3,0.722,0.604,0.621,0.436,71.7,0.632
+Ordinary World,rmvpe,165.3,0.707,0.47,0.478,0.333,71.6,0.626
+Ordinary World,rmvpe_notes,165.3,0.705,0.544,0.553,0.383,71.2,0.625
+Ordinary World,some,165.3,0.794,0.568,0.583,0.451,83.4,0.621
+Ordinary World,final,165.3,0.675,0.629,0.635,0.425,59.9,0.658
+Ordinary World,pyin+voice,165.3,0.642,0.626,0.633,0.402,55.5,0.664
+Ordinary World,pyin_all+voice,165.3,0.691,0.599,0.617,0.414,60.8,0.659
+Ordinary World,rmvpe+voice,165.3,0.679,0.457,0.465,0.31,61.6,0.65
+Ordinary World,rmvpe_notes+voice,165.3,0.677,0.532,0.541,0.36,61.3,0.65
+Ordinary World,some+voice,165.3,0.761,0.561,0.577,0.427,72.2,0.644
+Ordinary World,final+voice,165.3,0.645,0.625,0.632,0.403,51.4,0.681

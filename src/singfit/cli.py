@@ -160,7 +160,7 @@ def extract(
     audio: Annotated[list[Path], typer.Argument(help="Recorded songs (FLAC, MP3, M4A, WAV...).")],
     output: Annotated[
         Path, typer.Option("-o", "--output", help="Folder for the melody and instrumental.")
-    ] = Path("songs/extracted"),
+    ] = Path("songs/generated"),
     config: ConfigOpt = None,
 ) -> None:
     """Split recorded songs into the sung melody and an instrumental, for karaoke."""
@@ -183,6 +183,11 @@ def extract(
         console.print(
             f"[bold]{path.stem}[/bold]: {got.notes} notes, {got.sung_seconds:.0f} s of singing, "
             f"{note_name(got.low)}–{note_name(got.high)}"
+            + (
+                f"; lead singer not told apart for {got.lead_filled_s:.0f} s, all voices used"
+                if got.lead_filled_s
+                else ""
+            )
         )
         console.print(f"  melody        {got.melody}")
         console.print(f"  instrumental  {got.instrumental}")
@@ -202,7 +207,7 @@ def align(
 ) -> None:
     """Time every word of a song's lyrics against its isolated vocal; writes a synced .lrc."""
     from .karaoke.align import UNSURE_SCORE, align_file, line_confidence
-    from .songs.from_audio import vocals_for
+    from .songs.from_audio import refine_melody, vocals_for
 
     try:
         vocals = vocals_for(song)
@@ -219,11 +224,14 @@ def align(
             out.with_suffix(".lrc.bak").write_text(text if source == out else out.read_text())
         with console.status("Aligning the lyrics to the voice..."):
             words = align_file(vocals, source, out)
+            dropped, _, _ = refine_melody(song, words, Config())
     except (SingfitError, OSError) as e:
         _fail(e)
     flat = [w for line in words for w in line]
     unsure = [line for line in words if line_confidence(line) < UNSURE_SCORE]
     console.print(f"{len(flat)} words in {len(words)} lines timed; written to {out}")
+    if dropped:
+        console.print(f"{dropped} note(s) with no lyrics under them removed from {song.name}")
     if unsure:
         console.print(
             f"[yellow]{len(unsure)} line(s) could not be heard clearly[/yellow] "
@@ -236,69 +244,63 @@ def align(
 
 @app.command()
 def prepare(
-    folder: Annotated[
-        Path, typer.Argument(help="Folder with songs as audio plus a .txt of the same name.")
-    ] = Path("songs/extracted"),
+    library: Annotated[
+        Path,
+        typer.Argument(help="Folder holding `source/` (your files) and `generated/` (made here)."),
+    ] = Path("songs"),
     redo: Annotated[
-        bool, typer.Option("--redo", help="Also redo songs that already have notes and lyrics.")
+        bool, typer.Option("--redo", help="Also redo songs whose files have not changed.")
     ] = False,
+    only: Annotated[
+        list[str] | None,
+        typer.Option("--only", help="Only songs whose name contains this text (repeatable)."),
+    ] = None,
     config: ConfigOpt = None,
 ) -> None:
-    """Make every song that has audio and a lyrics .txt ready for karaoke, in one go."""
-    from .karaoke.align import UNSURE_SCORE, align_file, line_confidence
-    from .songs.from_audio import (
-        AUDIO_EXTENSIONS,
-        INSTRUMENTAL_SUFFIX,
-        VOCALS_SUFFIX,
-        extract_song,
-    )
-    from .songs.loader import load_song
+    """Make every song in `source/` ready for karaoke, using all the files given for it."""
+    from .songs.library import GENERATED, SOURCE, find_given
+    from .songs.prepare import is_current, prepare_song
 
+    source, generated = library / SOURCE, library / GENERATED
     try:
         cfg = Config.load(config)
-        if not folder.is_dir():
-            raise SingfitError(f"not a folder: {folder}")
-    except SingfitError as e:
+        if not source.is_dir():
+            raise SingfitError(
+                f"no folder {source}: put each song's files there, with the same name "
+                "(recording, .txt or .lrc lyrics, .mid melody; any of them)"
+            )
+        songs = find_given(source)
+        if only:
+            songs = [g for g in songs if any(o.lower() in g.name.lower() for o in only)]
+            if not songs:
+                raise SingfitError(f"no song in {source} matches {', '.join(only)}")
+    except (SingfitError, OSError) as e:
         _fail(e)
-    audio = sorted(
-        p
-        for p in folder.iterdir()
-        if p.suffix.lower() in AUDIO_EXTENSIONS
-        and not p.name.endswith((INSTRUMENTAL_SUFFIX, VOCALS_SUFFIX))
-    )
-    songs = [p for p in audio if p.with_suffix(".txt").is_file()]
-    if len(audio) > len(songs):
-        console.print(
-            f"[dim]{len(audio) - len(songs)} audio file(s) have no .txt; left alone.[/dim]"
-        )
+    names = {"audio": "recording", "words": "lyrics", "timed": "timed lyrics", "melody": "MIDI"}
     done = failed = 0
-    for n, path in enumerate(songs, 1):
-        mid, lrc = path.with_suffix(".mid"), path.with_suffix(".lrc")
-        label = f"[bold]{path.stem}[/bold] ({n}/{len(songs)})"
-        if mid.is_file() and lrc.is_file() and not redo:
-            try:
-                load_song(mid, ParseOptions(config=cfg.songs))
-                console.print(f"{label}: already prepared")
-            except SingfitError as e:
-                console.print(f"{label}: prepared, but the karaoke cannot use it: {e}")
-                console.print(f'  try: singfit extract "{path}" -o {folder}')
+    for n, given in enumerate(songs, 1):
+        label = f"[bold]{given.name}[/bold] ({n}/{len(songs)})"
+        have = ", ".join(names[k] for k in given.files())
+        if not redo and is_current(given, generated):
+            console.print(f"{label}: up to date [dim]({have})[/dim]")
             continue
         try:
-            with console.status(f"{path.stem} ({n}/{len(songs)}): finding the voice and notes..."):
-                got = extract_song(path, folder, cfg)
-            if lrc.is_file():  # keep what was there
-                lrc.with_suffix(".lrc.bak").write_text(lrc.read_text())
-            with console.status(f"{path.stem} ({n}/{len(songs)}): timing the lyrics..."):
-                words = align_file(got.vocals, path.with_suffix(".txt"), lrc)
+            with console.status(f"{given.name} ({n}/{len(songs)}): working from {have}..."):
+                out = prepare_song(given, generated, cfg)
         except (SingfitError, OSError) as e:
-            err.print(f"[red]error:[/red] {path.name}: {e}")
+            err.print(f"[red]error:[/red] {given.name}: {e}")
             failed += 1
             continue
-        unsure = sum(line_confidence(line) < UNSURE_SCORE for line in words)
-        note = f", [yellow]{unsure} unclear[/yellow]" if unsure else ""
-        console.print(f"{label}: {got.notes} notes, {len(words)} lyric lines{note}")
-        done += 1
-    console.print(f"{done} song(s) prepared. Sing them with: singfit karaoke {folder}")
+        if out.status == "skipped":
+            console.print(f"{label}: skipped [dim]({have})[/dim]")
+        else:
+            lines = f", {out.lines} lyric lines" if out.lines else ""
+            console.print(f"{label}: {out.notes} notes{lines} [dim](from {have})[/dim]")
+            done += 1
+        for remark in out.remarks:
+            console.print(f"  [yellow]·[/yellow] {remark}")
+    if done:
+        console.print(f"{done} song(s) prepared. Sing them with: singfit karaoke {generated}")
     if failed:
         raise typer.Exit(1)
 
@@ -323,7 +325,9 @@ def karaoke(
     import webbrowser
 
     from .karaoke.delay import DEFAULT_STORE
-    from .karaoke.onsets import onsets_of_file
+    from .karaoke.heard import original_targets
+    from .karaoke.history import DEFAULT_STORE as SCORES
+    from .karaoke.history import FLAGS_STORE
     from .karaoke.server import build_page, make_server, song_payload
     from .songs.from_audio import instrumental_for, vocals_for
 
@@ -339,8 +343,8 @@ def karaoke(
                 err.print(f"[yellow]Skipped[/yellow] {e}")
                 continue
             voice = vocals_for(path)
-            marks = onsets_of_file(voice) if voice is not None else None
-            data = song_payload(song, profile=prof, config=cfg, onsets=marks)
+            heard = original_targets(voice, song.notes) if voice is not None else {}
+            data = song_payload(song, profile=prof, config=cfg, **heard)
             backing = instrumental_for(path)
             if backing is not None:
                 data["audio"] = f"/audio/{len(audio_files)}"
@@ -349,7 +353,9 @@ def karaoke(
         if not payloads:
             raise SingfitError("no song could be loaded")
         payloads.sort(key=lambda p: (not p.get("audio"), not p["lines"], p["title"].lower()))
-        server = make_server(build_page(payloads), port, audio_files, DEFAULT_STORE)
+        server = make_server(
+            build_page(payloads), port, audio_files, DEFAULT_STORE, SCORES, FLAGS_STORE
+        )
     except (SingfitError, OSError) as e:
         _fail(e)
     url = f"http://127.0.0.1:{server.server_address[1]}/"

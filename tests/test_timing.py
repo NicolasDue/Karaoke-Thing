@@ -8,7 +8,7 @@ from importlib import resources
 import numpy as np
 import pytest
 
-from singfit.karaoke.onsets import SR, detect_onsets
+from singfit.karaoke.onsets import SR, detect_onsets, steady_onsets
 from singfit.karaoke.server import song_payload
 from tests.conftest import make_song
 
@@ -27,7 +27,7 @@ for (let i = 0; i < x.length; i += 700) {
 const cases = JSON.parse(process.argv[5]), scores = {};
 for (const [name, c] of Object.entries(cases)) {
   const phrases = api.splitPhrases(c.targets);
-  for (const p of phrases) Object.assign(p, api.judgePhrase(p.T, c.sung));
+  for (const p of phrases) Object.assign(p, api.judgePhrase(p.T, c.sung, c.others));
   scores[name] = api.timingTotals(phrases);
 }
 console.log(JSON.stringify({ heard, scores }));
@@ -55,6 +55,16 @@ def test_onsets_found_where_syllables_start():
     found = np.array(detect_onsets(syllables(times), SR))
     assert len(found) == len(times)
     assert np.max(np.abs(found - times)) < 0.02
+
+
+def test_steady_onsets_are_onsets_found_again_with_the_frames_moved():
+    times = [0.5, 0.9, 1.3, 1.7, 2.3]
+    audio = syllables(times)
+    found = detect_onsets(audio, SR)
+    steady, rest = steady_onsets(audio, SR)
+    assert set(steady) <= set(found) and len(steady) >= len(times) - 1
+    assert all(min(abs(t - s) for s in steady) > 0.035 for t in rest)
+    assert steady_onsets(np.zeros(SR, dtype=np.float32), SR) == ([], [])
 
 
 def test_silence_and_faint_noise_have_no_onsets():
@@ -85,6 +95,11 @@ def test_page_detector_matches_python_and_scores_timing_and_flow(tmp_path):
         "random": {"targets": expected, "sung": sorted(rng.uniform(*span, len(expected)).tolist())},
         "silent": {"targets": expected, "sung": []},
     }
+    # sounds between the syllables: counted against the singer, unless the original makes them
+    between = [(a + b) / 2 for a, b in zip(expected, expected[1:], strict=False) if b - a > 0.2]
+    busy = sorted(expected + between)
+    cases["extra"] = {"targets": expected, "sung": busy}
+    cases["excused"] = {"targets": expected, "sung": busy, "others": between}
     (tmp_path / "voice.f32").write_bytes(audio.tobytes())
     (tmp_path / "harness.js").write_text(HARNESS)
     page = resources.files("singfit.karaoke") / "page.html"
@@ -104,6 +119,7 @@ def test_page_detector_matches_python_and_scores_timing_and_flow(tmp_path):
     assert abs(s["late"]["lag"] - 0.1) < 0.015
     assert s["random"]["on"] < 0.25 and s["random"]["flow"] < 0.25 and s["random"]["lag"] is None
     assert s["silent"]["on"] == 0 and s["silent"]["flow"] == 0
+    assert s["extra"]["on"] < 0.85 and s["excused"]["on"] > 0.95
 
 
 CALIBRATION = """

@@ -140,3 +140,19 @@ def demo_wavs(demo_audio, tmp_path_factory):
         write_wav(p, y, SR)
         paths.append(p)
     return paths
+
+
+@pytest.fixture(autouse=True)
+def _no_installed_models(monkeypatch, tmp_path_factory):
+    """Tests see no downloaded models: results must not depend on what this machine holds."""
+    from singfit.audio import rmvpe, some, sounds
+    from singfit.karaoke import transcribe
+
+    missing = tmp_path_factory.getbasetemp() / "no-models"
+    monkeypatch.setattr(some, "MODEL_DIR", missing)
+    monkeypatch.setattr(sounds, "MODEL_DIR", missing)
+    monkeypatch.setattr(rmvpe, "MODEL", missing / "rmvpe.pt")
+    monkeypatch.setattr(transcribe, "MODEL_DIR", missing / "whisper")
+    from singfit.karaoke import heard
+
+    monkeypatch.setattr(heard, "CACHE", tmp_path_factory.getbasetemp() / "karaoke-cache")

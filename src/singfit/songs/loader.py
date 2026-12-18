@@ -59,7 +59,11 @@ def discover_songs(paths: Iterable[str | Path]) -> list[Path]:
     for raw in paths:
         p = Path(raw)
         if not p.exists():
-            raise SingfitError(f"song path not found: {p}")
+            moved = {"extracted": "generated", "audio": "source", "midi": "catalog/midi"}
+            hint = ""
+            if p.name in moved and (p.parent / moved[p.name]).exists():
+                hint = f" (song folders were reorganised: use {p.parent / moved[p.name]})"
+            raise SingfitError(f"song path not found: {p}{hint}")
         if p.is_dir():
             candidates = sorted(
                 f

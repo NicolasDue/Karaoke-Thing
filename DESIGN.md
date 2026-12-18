@@ -111,7 +111,11 @@ singing_thing/
 │   │   ├── model.py         # Note, Song, transpose, phrase grouping
 │   │   ├── midi.py          # MidiParser
 │   │   ├── ultrastar.py     # UltraStarParser
-│   │   └── loader.py        # parser registry, load_song, discover_songs
+│   │   ├── loader.py        # parser registry, load_song, discover_songs
+│   │   ├── library.py       # source/ and generated/ folders, what was given per song
+│   │   ├── prepare.py       # prepare_song: use everything given for a song
+│   │   ├── match.py         # fit a given melody to the one heard in the recording
+│   │   └── from_audio.py    # melody and stems from a recording
 │   ├── scoring/
 │   │   ├── comfort.py       # comfort table over MIDI pitch
 │   │   ├── components.py    # ScoreComponent protocol, registry, five components
@@ -687,12 +691,33 @@ guide tone from scheduled oscillators, and scoring as share of note time within 
 
 ## 18. Karaoke from the record
 
-`singfit extract` (`audio/separate.py`, `songs/from_audio.py`): Demucs `htdemucs` splits the
-record; the instrumental is mix minus vocal stem, written as AAC; the vocal stem goes through
+`singfit extract` (`audio/separate.py`, `songs/from_audio.py`): two Mel-Band RoFormer models run through
+`audio-separator`: `vocals_mel_band_roformer` splits the record into voices and the rest, then
+`mel_band_roformer_karaoke_aufr33_viperx` splits the voices into lead and backing. The
+instrumental is the first model's "rest" stem, written as AAC; the lead stem goes through
 the same pYIN + segmentation as voice recordings and is written as a one-track MIDI named
 "Vocals", on the record's timeline. `karaoke` pairs `X.mid` with `X.instrumental.m4a` in the
 same folder, serves it at `/audio/<n>`, and the page decodes it and starts it on the same
-audio clock as the notes. Demucs is an optional extra (`separate`) because of its size.
+audio clock as the notes. `separate.fill_lead` guards the second split: in 0.5 s frames, where all voices are within
+20 dB of their loud level and the lead stem is 10 dB or more below them, for 1 s or longer
+with no frame of sung lead between, the lead is cross-faded to all voices. First made for
+Feel at Home (86 s of 254 s handed to the backing; half the notes lost) with a 6 s minimum;
+lowered to 1 s after Ordinary World's "Gone away" (sung by the backing voices alone, 1.5 s,
+the lead stem 60–150 dB down) and its last chorus (lead 10–25 dB under the choir) were
+flagged as having no notes. Backing "oohs" this lets in have no words under them and are
+removed by `refine_melody`. The separation output is stored raw (`.lead.m4a`, `.voices.m4a`,
+`.instrumental.m4a`); `extract_song` applies `fill_lead` on every run and writes the result as
+`.vocals.m4a`, which alignment and the karaoke's onset marks use.
+
+Notes after separation, in `from_audio`: `melody_with_soft` sets aside notes more than 14 dB
+under the voice's loud level (leakage, or soft singing); `refine_melody` takes back those
+inside a word of a clearly heard line (word −0.1 s to +0.3 s). `keep_worded_notes` keeps notes
+that follow a kept note within 0.25 s, up to 2 s past the word's span (held words, which
+the aligner ends early). `start_on_words` moves a note starting 0.08–0.6 s after a clear word,
+with no note sounding at the word, back to the word (pYIN needs a clearly voiced frame; a
+breathy "Passion" in Ordinary World was found 0.5 s late while the aligner had the word
+within 10 ms of the voice's first sound).
+`audio-separator` is an optional extra (`separate`) because of its size. On Ordinary World the lead-only stem cut the notes dropped by the one-voice band from 19.5 s to 2.8 s, compared with Demucs `htdemucs`.
 
 ## 19. Lyric alignment
 
@@ -706,6 +731,21 @@ with `<mm:ss.xx>` word tags, read back by `lyrics.lrc_lyrics`. Lines with mean f
 probability below 0.1 are reported as unsure. On the one song tried, a single pass derailed in
 the outro (lead ad-libs over a backing chorus); with hints every line stayed within 2 s of
 the reference.
+
+Voice and lyrics constrain each other. `silent_frames` marks 20 ms frames more than 35 dB below
+the stem's 95th-percentile level (20 dB until soft lines, an echo at −27 dB and a sung
+aside at −23 dB, were found squeezed out of their places) and not within 0.15 s of a sounding frame; `forbid_letters`
+sets every letter's log-probability there to −30, leaving blank and wildcard. `sung_spans`
+turns the timed lines into stretches (a clear line: its words ± 0.5 s; an unclear line:
+everything between its clear neighbours), and `from_audio.refine_melody` drops the notes
+outside them unless that removes more than `songs.max_dropped_share` of the sung time.
+
+`place_unclear` then re-places lines below the 0.1 confidence. Aligning them again inside the
+gap between their clear neighbours would return the same path (the first pass is already
+optimal there), so each line is instead aligned alone in short windows (twice its expected
+length at the clear lines' median seconds per letter, at least 1.5 s, stepped by 0.2 s
+through the gap). A dynamic programme picks one window per line, in order, with the highest
+total confidence, and it replaces the old placement only if that total is higher.
 
 ## 20. Timing and flow in the karaoke
 
@@ -753,3 +793,385 @@ shifted frame grid the original scored 89–90%, so some onsets are near the det
   `PitchTracker`; nothing downstream changes.
 - All thresholds and weights are first guesses. Expect to tune them against a
   handful of songs whose difficulty the singer already knows.
+
+## 22. Results, progress and replay in the karaoke
+
+- `karaoke/history.py`: one JSON line per finished song (`song`, `pitch`, `on_time`, `flow`,
+  their mean `score`, `shift`, local time `at`, stamped by the server). `GET /scores` returns
+  all rows, `POST /scores` appends one and returns all rows. The page posts when playback
+  reaches the end and at least half of the notes' time was played through.
+- Charts are inline SVG built in the page (`lineChart`): `songPoints` gives one point per
+  finished attempt of the song, `dayPoints` the mean score per day, placed at real day
+  distances. Fixed 0-100 axis, the last value labelled, nearest-point hover.
+- Replay: an AudioWorklet taps the microphone in 2048-sample blocks stamped with the audio
+  clock; each block is written into one Float32Array at the song time it was sung at
+  (`offset + (at - startedAt) - micDelay`), so the take is aligned with the instrumental by
+  construction and survives pauses and seeks. At the end it becomes an AudioBuffer started
+  together with the instrumental. In replay mode nothing is scored or recorded; the stored
+  pitch trail, note hits and lyrics are drawn as during singing.
+
+## 23. Given files and generated files
+
+`songs/source/` holds what the user provides and is only read; `songs/generated/` holds what
+`prepare` makes and can be deleted. `songs/catalog/` holds the favourites list used for
+ranking: `midi/` as downloaded, `vocals/` the vocal tracks taken from them, and the lists.
+
+- `songs/library.py`: `find_given` groups the source files by name into a `Given` (audio,
+  words, timed, melody; any may be missing); `made_paths` names the outputs; a JSON record per
+  song stores the inputs' names, sizes and modification times, what was made and how.
+  `prepare.is_current` compares that record with the files, so a song is made again exactly
+  when a source file changed.
+- `songs/prepare.py`: `prepare_song` runs the steps the inputs allow (table in the README) and
+  returns remarks for everything it could not use.
+- Timed lyrics: `library.timing_of` tells word-timed from line-timed. Line times are hints.
+  The text is first aligned without them; the median distance between the clearly heard
+  lines and their hints is taken as a whole-song shift, and if 60% of those lines are within
+  2 s of their shifted hints, the text is aligned again line by line near the shifted hints.
+  (Counting unclear lines instead was tried and is wrong: in Black Hole Sun the hints fit to
+  0.05 s, yet the layered outro leaves many lines unclear either way.)
+  Then `align.settle_on_hints` puts every line that is unclear, or starts more than 1 s
+  from its hint, at the hint, with its words spread by length. (In Black Hole Sun's chorus a
+  line was otherwise heard "clearly" on the next repeat of the same words, up to 7 s late;
+  after settling, all 71 lines start within 0.74 s of the given times.)
+- `songs/match.py`, `fit_melody(given, heard)`: both melodies become pitch classes on a 50 ms
+  grid. For every key (12) and every single offset (FFT cross-correlation) the agreement is
+  counted where both sound, a semitone off counting half, and only where they overlap for
+  half of the given melody. The best key and offset must reach 55% and stand 20 points above
+  the median over the twelve keys, or nothing is used. Then each given phrase (split at 1 s
+  rests, at least 1.5 s of singing) is tried within 2 s of the phrase before it and used when
+  70% of it agrees within a semitone; heard notes under a used phrase are replaced.
+- Which track: `prepare._given_melodies` takes the track `find_vocal_track` identifies; with
+  none, every non-drum track of 30+ notes and 5+ pitch classes is fitted and the best wins.
+- Measured: true pairs reach 0.77 / standout 0.49 (Ordinary World, 122 of 138 s used) and
+  0.59 / 0.23 (Black Hole Sun, an unnamed 44 s excerpt; 22 of 22 s used). Across five
+  mismatched song pairs and every other track of the true files, the highest were 0.47 and
+  0.17 with one exception: a harmony track of Ordinary World (0.65 / 0.28), which loses to
+  the lead. The Virtual Insanity MIDI reaches 0.40 with its own recording (a simplified
+  line) and is not used. Two true cases is thin evidence for the thresholds.
+
+
+## 24. Measuring the processing, and trained models in place of rules
+
+Hand-made rules (a level threshold, a band, a minimum gap) fix the spot they were made for
+and break others; whether a change helps can only be told by measuring it on many songs.
+`bench/` holds the measurements; trained models replace rules where they measure better.
+
+### 24.1 What is measured
+
+- **The singer's flags** (`bench/flags.py`). A flag raised in the karaoke, once the singer
+  has said what is right there, becomes a check on the generated files: a line starts in a
+  time window, notes cover (or do not cover) a stretch, a note starts in a window. Checks
+  hold facts about the song, not about the processing, so they stay valid when it changes.
+- **Human-made vocal lines** (`bench/melody.py pitch`). Lakh MIDI arrangements whose vocal
+  track carries the lyrics are placed on the recording by dynamic time warping of the whole
+  arrangement's chroma against the recording's (all twelve keys tried); stretches of the
+  recording the MIDI lacks (one MIDI moment held for 3 s or more) are not scored. Each
+  method may move each phrase by up to 0.3 s. Measured: recall (reference frames where a
+  note is found), pitch accuracy within half a semitone, and seconds of notes far (over
+  0.3 s) from every reference note. Placing the reference by fitting it to the heard melody
+  (`match.fit_melody`) was tried first and favours the method it was fitted to; a catalog
+  "vocal" picked as the most monophonic track (Virtual Insanity: a synth lead) is no reference.
+- **Agreement between repeats** (`bench/variants.py`). Lines with the same words are
+  usually sung to the same notes; the share of time the notes of two repeats agree, laid
+  over each other at their word starts, needs no reference at all. Averaged per song.
+- **JamendoLyrics** (`bench/jamendo.py`, `bench/melody.py voicing`): 20 songs (14 English,
+  6 Spanish) with every word's start and end marked by hand. Lyric timing: mean absolute
+  word-start error and the share within 0.3 s, per aligner. Voice activity: frames inside a
+  marked word are sung, frames 0.3 s or more from every word are not.
+- **Whole pipeline under different settings** (`bench/variants.py`): `prepare` runs into its
+  own folder per variant, from the stored separation, and every measure above is taken.
+
+### 24.2 Models
+
+| step | before | model | why |
+|---|---|---|---|
+| notes | pYIN + `segment_notes` rules | SOME (`audio/some.py`), trained on annotated singing to mark note starts, ends and pitch | Ordinary World: recall 0.76 vs 0.68 of the reference line, overall 0.45 vs 0.43 (pYIN keeps a better pitch accuracy on the notes it finds, 0.63 vs 0.59); the flagged 4:16-4:30 chorus fully covered |
+| voice or instrument | none (loudness only) | PANNs CNN14 (`audio/sounds.py`), AudioSet tagger, read by a gate learned on JamendoLyrics (§24.3) and by a hand-made voice/instrument share | pitch trackers (pYIN, RMVPE, SOME) all take a leaking guitar for a voice; the learned gate tells sung from not sung with AUC 0.982 on songs it was not trained on, the hand-made share 0.871 |
+| pitch, frame by frame | pYIN | RMVPE (`audio/rmvpe.py`), as a `PitchTracker` | measured worse here for notes (pitch accuracy 0.47-0.54 vs 0.63); kept for benchmarks |
+| soft notes | a fixed level threshold (14 dB under the voice's loud level) | a note filter learned on JamendoLyrics (`songs/sung.py`, §24.5) | F1 0.943 against 0.936 on songs it was not trained on, with 146 s of false voice against 187 s; the flagged Daydreaming intro (sung quietly) kept, the flagged Legendary Iron Hood background voice mostly dropped |
+| lyric anchors | forced alignment alone | Whisper large-v3-turbo (`karaoke/transcribe.py`): words heard without the lyrics, matched to them | no way of combining it beat forced alignment on JamendoLyrics (§24.4); benchmark only |
+
+### 24.3 The voice gate: learned, with one hand-made test kept
+
+The first gate compared the largest of seven voice classes with the largest of thirteen
+instrument classes, picked by hand. It missed what was on neither list, and decided on noise
+when every class was near zero: in Black Hole Sun's guitar solo the top classes are "Music"
+(0.31) and "Singing bowl" (0.26), and the share still came out 0.6-0.9, voice. The singer
+flagged it, and a held note in Ordinary World's instrumental break for the same reason.
+
+`bench/voice_gate.py` replaces the hand-picked lists with a logistic regression over all 527
+class probabilities (as logs) and the window's level below the track's loud level. It is
+trained on whether a lyric word is sung in each 1 s window of the separated vocals of the 20
+JamendoLyrics songs (7829 windows; windows partly sung or near a word are left out). Scored
+leave-one-song-out, it ranks sung windows above not-sung ones 98.2% of the time (AUC), the
+hand-made share 87.1%. The model is 528 weights (`audio/voice_gate.json`); regularisation
+(C = 0.003) was picked by the same cross-validation.
+
+It answers whether lyrics are sung, which is not the whole question. In Legendary Iron Hood
+a line is rapped under a loud guitar: lyrics are sung there (the gate says 0.4-0.7), but the
+classifier hears only the guitar (no speech class at all) and SOME follows the guitar's F4.
+The hand-made share catches exactly that case (0.04-0.11). So both run, each on its own
+question: a note is dropped when the learned chance is below `min_sung_chance` or the share
+below `min_voice_share`; notes copied from repeats (`prepare._heard_in`) need only the
+learned chance, so the rapped line gets its notes from its repeats where the guitar's went.
+That also showed a bug in `fill_from_repeats`: it checked overlap only against notes starting
+inside the line, and copied the rap's notes under a guitar note begun 0.01 s before it.
+
+SOME's notes on JamendoLyrics, gated note by note (20 songs, leave-one-song-out chances;
+`bench/results/voice_gate.csv`):
+
+| gate | recall | notes 0.3 s or more from every word | F1 |
+|---|---|---|---|
+| none | 0.966 | 289 s | 0.924 |
+| hand-made share 0.5 (the earlier default) | 0.966 | 270 s | 0.927 |
+| learned 0.1 | 0.966 | 251 s | 0.931 |
+| learned 0.1 + share 0.5 (default) | 0.966 | 232 s | 0.935 |
+| learned 0.2 + share 0.5 | 0.958 | 226 s | 0.932 |
+| learned 0.3 + share 0.5 | 0.952 | 207 s | 0.932 |
+
+Most of the remaining "false" time is real voice the annotation leaves out (backing lines,
+ad-libs), which no voice gate should remove.
+
+Whole pipeline, the singer's nine songs (`bench/variants.py`, `bench/results/variants.csv`;
+16 flag checks):
+
+| variant | checks passed | Ordinary World recall / overall / notes far from the reference | repeats agree (9 songs) |
+|---|---|---|---|
+| SOME, hand-made share 0.5 | 13 | 0.756 / 0.447 / 57 s | 45.0% |
+| SOME, learned 0.1 + share 0.5 (default) | 14 | 0.756 / 0.447 / 57 s | 45.3% |
+| SOME, learned 0.2 + share 0.5 | 14 | 0.727 / 0.426 / 54 s | 44.9% |
+| SOME, learned 0.3 + share 0.5 | 15 | 0.707 / 0.415 / 52 s | 45.0% |
+
+(Earlier, on seven songs: pYIN 12 and SOME 12 of the same checks; repeats 48.0% and 50.9%.)
+The default fixes the Black Hole Sun solo and gives the rapped line its notes. 0.3 also
+clears Ordinary World's held note before 3:20, but loses five points of that song's reference
+melody, 1.4% of the sung time on JamendoLyrics, and the rapped line's notes. The check
+still failing at every setting is a lyric one (Ordinary World's "And I don't").
+
+Voice activity of each note finder on JamendoLyrics (`bench/melody.py voicing`, 20 songs):
+
+| method | recall | false | F1 |
+|---|---|---|---|
+| pYIN notes | 0.84 | 134 s | 0.885 |
+| RMVPE | 0.90 | 295 s | 0.885 |
+| SOME | 0.97 | 288 s | 0.924 |
+| SOME, both gates (default) | 0.97 | 232 s | 0.935 |
+
+### 24.4 Lyric timing, and Whisper
+
+Lyric timing on JamendoLyrics (`bench/jamendo.py`, 20 songs: 14 English, 6 Spanish; 5148
+words; `bench/results/jamendo.csv`):
+
+| variant | mean word-start error | within 0.3 s | within 1 s | mean line-start error |
+|---|---|---|---|---|
+| forced alignment (MMS) | 0.689 s | 90.3% | 92.4% | 0.658 s |
+| + repeats (`retime_repeats`, default) | 0.684 s | 90.4% | 92.6% | 0.633 s |
+| + phrase starts (`start_at_phrases`) | 0.740 s | 89.5% | 91.9% | 0.688 s |
+| + both | 0.736 s | 89.7% | 92.0% | 0.682 s |
+
+The phrase rule, added for one flagged line of Ordinary World, is worse on the benchmark and
+off by default; retiming repeats helps line starts and is kept. The median word is 0.04 s
+off: the mean comes from a few songs where whole lines are placed seconds away (LUNABLIND,
+Lower Loveday, Rxbyn, Ridgway), mostly at the wrong repeat of a line.
+
+Whisper (`karaoke/transcribe.py`) was to catch those. What was measured:
+
+- Its word times are good (within 0.1 s where it matched the right word). Matching its words
+  to the lyrics was not: difflib's matcher takes the longest runs first and paired a heard
+  chorus with the wrong repeat (one song 17 s off). `evaluate.match_words` now finds the
+  most pairs in order (longest common subsequence); that song is 0.11 s off.
+- Still, filler words heard many times ("oh, oh, oh") get paired with the same filler a minute
+  later, and line starts guessed from the first heard word are often a second or more off
+  even in well-heard songs. Whisper alone: 2.13 s mean word error against 0.41 s (13 songs).
+- Taking the better of the two for every line would halve the line error (0.53 to 0.27 s,
+  16 songs): the information is there. But nothing tried finds those lines on songs it was
+  not tuned on: Whisper's line times as hints for forced alignment (2.81 s against 0.45 s),
+  a chooser learned per line (logistic regression over disagreement, confidences, share of
+  rare words heard, neighbours; leave-one-song-out, no setting beat forced alignment alone),
+  and picking per line by the aligner's own confidence (0.58-0.64 s against 0.45 s: two
+  repeats of a line sound alike, so confidence cannot tell which one is meant).
+
+So Whisper is not used by `prepare`; the benchmark keeps it (`align whisper`) for the next
+attempt, which needs something that tells repeats apart (their order and spacing), not a
+second opinion on how a line sounds. Ordinary World's "And I don't", placed 15 s early in an
+instrumental break, is this kind of error. On a 16 GB Mac, Whisper's word timestamps in
+batches of 4 grew past 18 GB and swapped for 40 minutes without finishing a song; one 30 s
+piece at a time a song takes about a quarter of its length in under 8 GB.
+
+### 24.5 Soft notes: a learned note filter
+
+After the instrument gates, a note may still not be the lead singing words: a breath, an
+instrument leaking quietly, or a backing voice in a passage where the lead model lost the lead
+and all voices were used (`fill_lead`). Such notes are "soft": kept only under clearly heard
+words (`refine_melody`). A fixed level threshold picked them (14 dB under the loud level). Two
+flags showed what it cannot do: Daydreaming's intro is sung, quietly, and was lost;
+Legendary Iron Hood's background voice at 1:42 (C#4-D4 over a rap of G#2-D#3, the lead stem
+silent) is as loud as the lead and was kept.
+
+`bench/note_filter.py` labels SOME's notes on JamendoLyrics by the hand-timed words (the
+share of each note's frames inside a word, against frames clear of words) and fits a logistic
+regression over ten features: the voice gate's chance and the voice share, the note's level in
+the voice track and in the lead stem, the lead stem against all voices, the pitch against the
+song's and against its neighbours' (signed and absolute), and the length. Tested leaving one
+song out, with keep_one_voice and the take-back under clearly heard words run as in the
+pipeline:
+
+| soft notes by | precision | recall | F1 | false voice | missed |
+|---|---|---|---|---|---|
+| level threshold, 14 dB (before) | 0.921 | 0.951 | 0.936 | 187 s | 112 s |
+| none (every note kept) | 0.911 | 0.959 | 0.935 | 214 s | 94 s |
+| learned, keep from 0.05 | 0.930 | 0.956 | 0.943 | 164 s | 100 s |
+| **learned, keep from 0.1** | 0.937 | 0.949 | 0.943 | 146 s | 118 s |
+| learned, keep from 0.2 | 0.940 | 0.938 | 0.940 | 136 s | 141 s |
+| learned, keep from 0.5 | 0.958 | 0.923 | 0.940 | 93 s | 177 s |
+
+A boosted-tree model and added hinge features did no better (F1 0.942-0.943). F1 barely moves
+between 0.05 and 0.5, so the benchmark cannot pick the threshold; within 0.001 of the best F1
+the highest is taken, for fewer notes that are not sung. On the singer's songs: 15 of 18 flag
+checks, against 14 with the level threshold. Daydreaming's intro is now covered (75%), and of
+the Iron Hood background voice one note is left (17% of the flagged stretch, against 80%):
+it scores 0.18, while the benchmark itself has many passages where the lead stem is as
+silent and the words are sung (a doubled or choir lead the lead model gave away), so these
+features cannot drop it without dropping those.
+
+### 24.6 Dynamics: a continuous loudness target
+
+The karaoke scores whether the singer follows the original's dynamics (`karaoke/loudness.py`,
+`page.html` "loudness"). Each note's target is the original voice's level in dB (the mean
+power of its frames) against the singer's median over the song, measured with K weighting
+(ITU-R BS.1770's high-pass and high-shelf, built from the same biquad formulas as Web Audio's,
+so the microphone is measured the same way) and kept within 12 dB of the median. The page
+smooths the targets and the singer's own note levels the same way (over the notes centred
+within 0.5 s, weighted by how long the singer sang each) and scores their weighted
+correlation, clipped at 0: the microphone's gain and distance do not change it.
+
+Is there dynamics to follow in a separated voice of a mastered record? On the nine songs, the
+voice keeps about 10 dB between its soft and loud notes (10th to 90th percentile) and 4 to 12 dB
+between phrases. Repeated lines were compared with unrelated ones as a check that this is
+the singer's and not noise: frame by frame the loudness shapes of repeats hardly agree
+(correlation 0.12, against 0.00), smoothed over ±0.25 s 0.28, over ±0.5 s 0.32 (against 0.07),
+and repeats sit closer in level (1.6 dB apart against 2.4 dB). So levels are smoothed, and a
+singer is not expected to reach 100%. A first version smoothed the target over frames in
+Python and the singer's levels over notes in the page; sung into the page, the original voice
+then followed its own targets with a correlation of only 0.59-0.97 (§24.7). Smoothed alike,
+0.96-1.00. The roll draws louder notes taller, because the original
+voice is never played. Dynamics is stored with each result but not counted in the score yet.
+
+### 24.7 Grading the original voice
+
+If the grading is right, the original singer's isolated voice, sung into the page, should
+score high: not 100% (a singer slides around a pitch, the page hears through simple
+detectors), but where it scores low, the targets or the grading are wrong there.
+`bench/self_score.py` builds each prepared song as the page gets it, and `bench/self_score.js`
+runs the page's own judging code under Node on the voice at 48 kHz, one frame every 1/60 s as
+the page's frame loop does, with no microphone delay. It lists the low spots: stretches of
+notes mostly off pitch, phrases mostly off time, windows where the loudness does not follow.
+
+First run, on the nine songs: on time 84-93% and flow 84-93% (the Python and page onset
+detectors agree), but on pitch 34-63% and dynamics 59-97%. Two causes for pitch, measured
+frame by frame: the page hears a pitch in only 61-86% of the note time (consonants, breath,
+rap); and of that, 56-79% is within half a semitone of the written note, against 71-89% of the
+pitch the singer sings on that note (records and singers are not tuned to whole semitones;
+Black Hole Sun sits a third of a semitone flat). Grading options were compared on the
+original and on the same voice detuned, which must still score low (over the original's
+heard time):
+
+| graded against | 0 st | +0.25 st | +0.5 st | +1 st | +2 st |
+|---|---|---|---|---|---|
+| the written note (before) | 0.66 | 0.61 | 0.45 | 0.13 | 0.03 |
+| the sung pitch, if within 0.5 st | 0.70 | 0.67 | 0.45 | 0.11 | 0.03 |
+| **the sung pitch, if within 1 st** | 0.76 | 0.71 | 0.46 | 0.08 | 0.02 |
+| the sung pitch, any distance | 0.78 | 0.74 | 0.48 | 0.08 | 0.02 |
+
+Credit graded by distance instead of a hit window raised the original's score a little but
+let a voice half a semitone off score more (0.42-0.47). So the page now grades against the
+pitch the original sings on each note (within a semitone of the written one; further, the
+note and the voice disagree and the written pitch stays), over the part of each note in which
+the original's pitch is heard; both measured by `karaoke/heard.py`, a Python port of the
+page's pitch detector (tested to give the page's results). Dynamics: §24.6.
+
+| original voice, nine songs | on pitch | on time | flow | dynamics |
+|---|---|---|---|---|
+| before | 34-63% | 87-93% | 87-92% | 59-97% |
+| after | 67-88% | 87-93% | 87-92% | 96-99% |
+
+Twelve low spots are left. Most are a few notes heard 2-5 semitones from where they are
+written: in passages filled from all voices (a harmony heard instead of the lead) or a wrong
+note, which only listening can tell apart. One was tried as a fix and reverted:
+Legendary Iron Hood 3:20, a rapped line whose notes were copied from a repeat and heard 4.5
+semitones away. Taking a copied line's key from the pitch heard in the voice track moved them
+up to a guitar: the guitar is what drowns the rap in the voice track there (the reason the line
+had no notes of its own), so the self-score hears the guitar, and the flag check "That's a
+guitar" failed. A low spot can be the voice track's fault, not the notes'.
+
+### 24.8 The original voice at 90% on every measure
+
+The bar set for the processing: the original voice scores at least 90% on every measure in
+every song, while wrong singing still scores low. `bench/self_score.py --contrast` measures
+both sides with the page's code: each song's own voice, then that voice a semitone sharp, half
+a semitone sharp, 0.15 s late, and the next song's voice in its place. Where the original lost
+points was measured first, then fixed in the grading or in the notes, never by widening a
+tolerance until the number passed.
+
+**Pitch, graded note by note.** After §24.7 the original still lost 12-33% of its heard time.
+By the note's own median pitch, three quarters of that loss was on notes the singer is on as
+a whole: the pitch moves inside a note (it glides in, it wavers; the spread inside a note is
+0.6-0.7 semitone), and a level bar with a half-semitone window is missed for part of every
+note. The page now judges each note whole, by the median of the pitch sung on it: full credit
+within 0.25 semitone of the target, none from 0.75, in proportion between, for the time the
+original's pitch is heard in the note as far as the singer was heard for 80% of that. On the
+same data it tells wrong singing apart better than the frame count did:
+
+| pitch graded | original | +0.25 st | +0.5 st | +1 st | another song |
+|---|---|---|---|---|---|
+| frame by frame, within 0.5 st | 0.68-0.88 | 0.71 | 0.42 | 0.08 | 0.06 |
+| by the note's median | 0.89-0.99 | 0.93 | 0.46 | 0.01 | 0.06 |
+
+**Notes at the wrong pitch.** What was left were notes heard more than a semitone from where
+they are written. RMVPE as a referee split them: on 1-5% of the sung time it agrees with the
+page's detector against the note (the note is wrong), on 2-8% it agrees with the note (the
+page's detector mishears: an overtone, another voice in the stem). `songs/retune.py` moves a
+note where both trackers hear the voice more than a semitone away and within 0.7 of each other,
+in RMVPE's octave, and asks about long notes in quarter-second pieces: one note written over a
+held syllable whose pitch steps (Down Under 2:01, "Bombay": 1.4 s at G3, sung on D4 for the
+first half second) becomes two. It runs before lines are copied between repeats, so copied
+notes are never retuned to what plays under them (§24.7, the guitar). It moved 1-3% of the
+sung time; the 18 flag checks are unchanged (14 pass). Changing how the page's detector picks
+a period (sub-multiples, the shortest period near the deepest dip) was tried against the
+second kind and changed under half a percent of notes: left as it was.
+
+**Timing: marks that are heard every time.** The Python and page onset detectors are the same
+method, and at the same sample rate they agree exactly; at 48 kHz against 44.1 kHz, 2-4% of
+the marks are not found and 2-5% land more than 35 ms away, and the score above chance
+magnifies that (a random voice already matches 45-75% of marks in dense singing). Those marks
+are borderline in the voice itself. `onsets.steady_onsets` keeps the marks found again with
+the sound moved by a quarter, half and three quarters of a hop and at the other usual
+microphone rate; the rest, and the onsets outside the melody, go to the page as "other
+sounds": not asked for, and not counted as extra syllables when made (before, the original
+was charged for its own sounds between notes). The bench starts the page's frames 137 samples
+into the voice, so it does not test on the framing the marks were chosen with.
+
+| original voice, nine songs | on pitch | on time | flow | dynamics |
+|---|---|---|---|---|
+| after §24.7 | 67-88% | 87-93% | 87-92% | 96-99% |
+| now | 90-98% | 98-100% | 99-100% | 96-99% |
+
+LINE_RESULTS
+
+**The pitch line.** A second way to grade pitch, for voices that move between notes: the
+target is the original's pitch as a line (`heard.note_curve`: RMVPE's pitch inside each note,
+every 20 ms, in the note's octave, blips and points further than 3.5 semitones from the note
+removed, put on the page's clock, which runs 30 ms behind RMVPE's on every song measured). A
+note is judged whole against the line: the median distance between the singer's pitch and the
+line, same credit as above, with the whole note free to sit one step (20 ms) early or late.
+Two things were measured before settling on that. Matching each moment to the nearest point
+of the line within 40 ms scored a singer holding level notes above the original (0.96-0.99
+against 0.91-0.99): any pitch finds a near point on a moving line. And averaging credit over
+moments, not taking the note's median, cost the original 3-5 points to the page's detector
+slipping for a few frames. Where the page's own detector does not hear the original on the
+line (median further than 0.75 semitone), the note keeps a level target: 3-7% of note time.
+
+Models are vendored as inference-only code with their MIT notices; weights load with
+`torch.load(weights_only=True)` (or safetensors), so no code runs from them. Each is
+optional: without its weights, the rule-based step runs instead. Tests point the model
+folders at an empty directory, so results never depend on what a machine has downloaded.

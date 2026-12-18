@@ -78,6 +78,28 @@ class SongsConfig:
     stray_margin_st: float = 6.0  # notes this far outside the 10-90% pitch band are strays...
     max_stray_share: float = 0.05  # ...and are dropped when they take up this little sung time
     max_dropped_share: float = 0.30
+    # Notes of a separated voice: "some", the trained note extractor (singfit.audio.some), when
+    # its model is installed; otherwise, or with "pyin", pitch tracking cut into notes.
+    note_model: str = "some"
+    # Notes the sound classifier (singfit.audio.sounds) hears as not sung are dropped; two
+    # tests, 0 turns one off, and without the classifier's model neither runs:
+    # - the learned gate's chance that lyrics are sung there (0..1), below this: solos, breaks
+    #   (0.1 loses no sung time on JamendoLyrics; 0.3 also clears quieter breaks, but loses
+    #   1.4% of the sung time there, and lines rapped under a loud instrument);
+    min_sung_chance: float = 0.1
+    # - the share of voice classes over instrument classes (0..1), below this: an instrument
+    #   far louder than any voice heard, whose pitch the note finder took for the voice.
+    min_voice_share: float = 0.5
+    # Of the notes left, which are the lead singing words and which are "soft" (kept later only
+    # under clearly heard words): true, the learned note filter (singfit.songs.sung: weighs
+    # level, how much of the note the lead stem carries, pitch, the classifier's view); false,
+    # or without its file, a fixed level threshold. On JamendoLyrics, songs left out of
+    # training, it hears far less false voice (146 s against 187 s) for a little more missed
+    # (118 s against 112 s): F1 0.943 against 0.936.
+    note_filter: bool = True
+    # Move notes to the pitch heard in the voice where two unrelated pitch trackers agree it
+    # is elsewhere (`songs.retune`). On nine songs it moved 1 to 3% of the sung time.
+    retune: bool = True
     # MIDI track names, matched case-insensitively (see songs.midi.vocal_name_tier).
     vocal_track_pattern: str = r"voc|voice|vox|melod|sing|voz|chant|lyric"
     choir_track_pattern: str = r"oo+hs|aa+hs|choir"
