@@ -8,6 +8,14 @@
   :root {
     --bg: #10131f; --panel: #181c2c; --line: #262b40; --text: #e8eaf2; --dim: #8b91a8;
     --note: #3d4570; --hit: #4ade80; --near: #fbbf24; --off: #f87171; --accent: #8ab4ff;
+    --zone: #2f5e44;
+  }
+  /* Cat mode: the colours of the cat emoji. Cream paper, its yellow coat for the notes, its
+     brown legs for what you hit, its orange ear for close, its dark nose for off. */
+  body.cat {
+    --bg: #fff8ea; --panel: #fdebc4; --line: #f1d9a6; --text: #2b2d2b; --dim: #8c847a;
+    --note: #f5ba3f; --hit: #ae5f43; --near: #ef9634; --off: #2b2d2b; --accent: #ef9634;
+    --zone: #f7cfb4;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
@@ -27,7 +35,7 @@
   #tuner { width: 170px; }
   #tunerBar { position: relative; height: 8px; border-radius: 4px; background: var(--line); margin-top: 6px; }
   #tunerBar::before { content: ""; position: absolute; left: 37.5%; width: 25%; top: 0; bottom: 0;
-    background: #2f5e44; border-radius: 4px; }
+    background: var(--zone); border-radius: 4px; }
   #tunerDot { position: absolute; top: -3px; width: 14px; height: 14px; border-radius: 50%;
     background: var(--dim); left: 50%; transform: translateX(-50%); transition: left 60ms linear; }
   main { flex: 1; min-height: 0; position: relative; }
@@ -35,7 +43,7 @@
   #lyrics { text-align: center; padding: 10px 16px 4px; min-height: 92px; }
   #lineNow { font-size: 30px; font-weight: 600; min-height: 42px; color: var(--dim); }
   #lineNow .sung { color: var(--text); }
-  #lineNext { font-size: 18px; color: #5d6480; min-height: 26px; }
+  #lineNext { font-size: 18px; color: var(--dim); opacity: 0.75; min-height: 26px; }
   footer { display: flex; gap: 14px; align-items: center; padding: 10px 16px 14px; flex-wrap: wrap; }
   button {
     background: var(--panel); color: var(--text); border: 1px solid var(--line);
@@ -168,6 +176,7 @@
   </div>
   <div class="group" id="replayGroup" hidden><span class="lbl">Replay ·</span><label for="voice">Your voice</label><input type="range" id="voice" min="0" max="150" value="100"><button id="replayEnd">Back to results</button></div>
   <button id="curveBtn" aria-pressed="false" hidden title="Follow the singer's own pitch line, with its slides and bends, in place of level notes: your pitch is scored by how close you stay to the line">Pitch line</button>
+  <button id="catBtn" aria-pressed="false" title="The colours of a cat, and a cat at the tip of your voice">Cat mode</button>
   <button id="octave" class="on" aria-pressed="true" title="Count a note as right in any octave">Any octave</button>
 </footer>
 <script>
@@ -175,9 +184,14 @@ const DATA = /*__DATA__*/null;
 const $ = id => document.getElementById(id);
 const NAMES = ["C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B"];
 const noteName = m => NAMES[((Math.round(m) % 12) + 12) % 12] + (Math.floor(Math.round(m) / 12) - 1);
-const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const COL = { bg: css("--bg"), line: css("--line"), text: css("--text"), dim: css("--dim"),
-  note: css("--note"), hit: css("--hit"), near: css("--near"), off: css("--off"), accent: css("--accent") };
+const css = name => getComputedStyle(document.body).getPropertyValue(name).trim();
+const COL = {};
+let catMode = localStorage.getItem("singfit.cat") === "1";
+function setColours() {   // the canvas draws with these; they follow the page's CSS
+  document.body.classList.toggle("cat", catMode);
+  for (const k of ["bg", "line", "text", "dim", "note", "hit", "near", "off", "accent"]) COL[k] = css("--" + k);
+}
+setColours();
 
 const VIEW_S = 8;         // seconds of melody on screen
 const HEAD = 0.28;        // playhead position, share of the width
@@ -1242,7 +1256,11 @@ function draw(t, shown, diff, target) {
     const c = !target ? COL.accent : Math.abs(diff) <= HIT_ST ? COL.hit : Math.abs(diff) <= 1 ? COL.near : COL.off;
     const yy = Math.max(8, Math.min(H - 118, y(shown)));
     g.fillStyle = c; g.globalAlpha = 0.25; g.beginPath(); g.arc(px, yy, 13, 0, 7); g.fill();
-    g.globalAlpha = 1; g.beginPath(); g.arc(px, yy, 6, 0, 7); g.fill();
+    g.globalAlpha = 1;
+    if (catMode) {   // the cat rides the tip of your voice, its halo still says how close you are
+      g.font = "28px system-ui, 'Apple Color Emoji', 'Noto Color Emoji', sans-serif";
+      g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("\u{1F431}", px, yy + 1);
+    } else { g.beginPath(); g.arc(px, yy, 6, 0, 7); g.fill(); }
   }
   // countdown to the next entry
   if (!target) {
@@ -1284,6 +1302,14 @@ $("doneAgain").onclick = singAgain;
 $("doneClose").onclick = () => { $("done").hidden = true; };
 $("replayEnd").onclick = () => { endReplay(); showDone(); };
 const lineArgs = () => song && song.curve ? { cv: song.curve, shift, fold: anyOctave } : null;
+function showCatMode() {
+  $("catBtn").classList.toggle("on", catMode); $("catBtn").setAttribute("aria-pressed", catMode);
+}
+$("catBtn").onclick = () => {
+  catMode = !catMode; localStorage.setItem("singfit.cat", catMode ? "1" : "0");
+  setColours(); showCatMode();
+};
+showCatMode();
 function showCurveMode() {
   $("curveBtn").classList.toggle("on", curveMode); $("curveBtn").setAttribute("aria-pressed", curveMode);
 }

@@ -129,6 +129,8 @@ run on the isolated original voice when the karaoke starts.
   weights. Both pitch scores are worked out whichever is shown, so the button only switches
   what you see, and both are saved with the take (`pitch_notes`, `pitch_line`; `pitch` is the
   one shown).
+- **Cat mode**: the colours of the 🐈 emoji (cream, its yellow coat for the notes, brown for
+  what you hit, orange for close, its dark nose for off), and a 🐱 at the tip of your voice.
 - Keys: space plays and pauses, ←/→ skip 5 s, ↑/↓ change key.
 
 Lyrics come from karaoke MIDI files (lyric or text events) and UltraStar files; other files
