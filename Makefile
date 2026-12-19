@@ -3,7 +3,7 @@
 PROFILE := $(if $(wildcard voice.json),--profile voice.json,)
 CONFIG := $(if $(wildcard singfit.toml),--config singfit.toml,)
 
-.PHONY: all sing prepare themes test
+.PHONY: all sing prepare themes retheme test
 
 all: prepare sing
 
@@ -20,7 +20,11 @@ themes:
 	if [ -n "$$k" ]; then export ANTHROPIC_API_KEY="$$k"; fi; \
 	m=$$(security find-generic-password -a "$$USER" -s MISTRAL_API_KEY -w 2>/dev/null); \
 	if [ -n "$$m" ]; then export MISTRAL_API_KEY="$$m"; fi; \
-	uv run --extra theme singfit prepare songs --theme $(CONFIG)
+	uv run --extra theme singfit prepare songs --theme $(RETHEME) $(CONFIG)
+
+# The same, asking again for songs that already have a theme (one song: make retheme ONLY="Amerika").
+retheme:
+	$(MAKE) themes RETHEME="--retheme $(if $(ONLY),--only \"$(ONLY)\",)"
 
 # Open the karaoke with every prepared song.
 sing:

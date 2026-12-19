@@ -74,18 +74,24 @@ def test_lyric_lines_drop_time_tags(tmp_path):
     assert themes.lyric_lines(lrc) == ["la la", "second"]
 
 
-def test_make_theme_retries_once_with_what_was_wrong(monkeypatch):
-    replies = [json.dumps(with_colour(text="#1a1d2a")), json.dumps(GOOD)]
+def test_make_theme_reads_the_song_then_designs_from_the_reading(monkeypatch):
+    replies = ["A quiet song of loss.", json.dumps(with_colour(text="#1a1d2a")), json.dumps(GOOD)]
     sent = []
 
-    def fake_ask(messages, provider, model):
-        sent.append(list(messages))
+    def fake_ask(messages, provider, model, as_json=True):
+        sent.append((list(messages), as_json))
         return replies.pop(0)
 
     monkeypatch.setattr(themes, "_ask", fake_ask)
-    theme = themes.make_theme("Song", ["a line"], "anthropic", "m")
+    theme = themes.make_theme("Song", ["a line", "another line"], "mistral", "m")
     assert theme["emoji"] == "🌞" and theme["model"] == "m"
-    assert len(sent) == 2 and '"text"' in sent[1][-1]["content"]
+    assert theme["reading"] == "A quiet song of loss."
+    (reading_msgs, reading_json), (design_msgs, design_json), (retry_msgs, _) = sent
+    assert reading_json is False and design_json is True
+    assert "another line" in reading_msgs[0]["content"]  # all the lyrics, both times
+    assert "another line" in design_msgs[0]["content"]
+    assert "A quiet song of loss." in design_msgs[0]["content"]
+    assert '"text"' in retry_msgs[-1]["content"]  # the retry says what failed
 
 
 def test_saved_theme_round_trips(tmp_path):
@@ -121,7 +127,7 @@ def test_a_theme_without_visualizer_targets_still_has_its_colours():
 
 def test_schema_asks_for_every_key():
     s = themes.schema()
-    assert s["required"] == ["emoji", "colours", "visualizer"]
+    assert s["required"] == ["colours", "visualizer", "emoji"]
     assert set(s["properties"]["colours"]["required"]) == set(themes.COLOURS)
     assert set(s["properties"]["visualizer"]["required"]) == set(themes.VISUALIZER)
 
@@ -179,3 +185,11 @@ def test_missing_mistral_key_is_no_credentials(monkeypatch):
     monkeypatch.delenv(themes.KEY_ENV, raising=False)
     with pytest.raises(themes.NoCredentials):
         themes._ask_mistral([{"role": "user", "content": "q"}], "m")
+
+
+@pytest.mark.parametrize(
+    "symbol,ok", [("☾", True), ("♜", True), ("👑", True), ("moon", False), ("☾ ✶", False)]
+)
+def test_any_single_unicode_symbol_is_accepted(symbol, ok):
+    theme, problems = themes.check({**GOOD, "emoji": symbol})
+    assert (theme is not None) is ok

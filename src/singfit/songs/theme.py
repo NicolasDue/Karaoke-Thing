@@ -1,9 +1,9 @@
-"""A colour theme, an emoji and a visualizer mood for each song, chosen by a language model.
+"""A colour theme, a symbol and a visualizer mood for each song, chosen by a language model.
 
 The karaoke page keeps its layout; a theme only gives it the song's colours (the same CSS
-variables cat mode sets) and an emoji that rides the tip of your voice, as the cat does. Asked
-once per song while preparing it, with the song's name and its first lyric lines, and kept as
-`Song.theme.json` next to the song's other generated files.
+variables cat mode sets) and a symbol (any Unicode character) that rides the tip of your
+voice, as the cat does. Asked once per song while preparing it, with the song's name and its
+first lyric lines, and kept as `Song.theme.json` next to the song's other generated files.
 
 The colours are checked before they are kept: text must be readable on the background (WCAG
 contrast 4.5:1), the dim text and the three judgement colours visible on it. A theme that fails
@@ -36,8 +36,7 @@ API_URL = "https://api.mistral.ai/v1/chat/completions"
 KEY_ENV = "MISTRAL_API_KEY"
 PROVIDERS = ("anthropic", "mistral")
 DEFAULT_MODELS = {"anthropic": "claude-haiku-5-5", "mistral": "mistral-large-latest"}
-TIMEOUT_S = 60
-LYRIC_LINES = 16  # the first lines are enough for the mood; the model often knows the song
+TIMEOUT_S = 180  # reasoning models, with the whole lyrics, can take a minute or two
 
 # The page's CSS variables (see karaoke/page.html), what each is for, and the least contrast
 # each needs against the background.
@@ -67,29 +66,69 @@ VISUALIZER = {
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 LRC_TAG = re.compile(r"\[[^\]]*\]|<[^>]*>")
 
-PROMPT = """You design the colour theme of a karaoke screen for one song.
+# Two calls per song. First a reading: what the song is about, its stance and the feeling it
+# wants to evoke, so the design follows its meaning and not the literal surface of its words (a
+# skateboard for a song that mentions one, a proud emblem for a song attacking it). Then the
+# design, given the lyrics again and that reading.
+READING_PROMPT = """Here is a song. Before anything is designed for it, describe what it is \
+really about.
 
 Song: {name}
 {lyrics}
-Choose:
-- "emoji": one emoji that stands for this song (its title, story or mood). It rides the singer's
-  pitch on screen, so it should be a single, clear picture.
-- "colours": a palette in the song's mood (its album art, era, genre or story), as "#rrggbb"
-  hex for each of these keys:
+Write a short reading of the song, about 150 words, as a critic who knows it well would:
+what it is about beneath the surface, and who is speaking to whom; its stance toward that
+subject (sincere, longing, angry, mocking, ironic, celebratory...): if it criticises or mocks
+something, say so plainly and say what; the emotion it is trying to make the listener feel,
+in precise words rather than just "sad" or "happy" (for example "numb nostalgia", "gleeful
+absurdity", "quiet dread under a bright pop surface"); its gravity (playful, earnest, solemn,
+unsettling); the images it keeps returning to and what they stand for in the song; and the
+obvious surface reading that would get it wrong, such as a word in the title taken literally,
+or an emblem the song attacks taken as one it celebrates.
+
+If you know the song, its artist, era and context, use that knowledge; if not, read the lyrics
+closely. Write prose: no lists, no JSON."""
+
+DESIGN_PROMPT = """You design the look of a karaoke screen for one song: its colours, a symbol \
+that rides the singer's voice, and the mood of a faint visualizer behind the notes.
+
+Song: {name}
+{lyrics}
+A reading of the song:
+{reading}
+
+Everything you choose should express that reading (the feeling the song wants to evoke and its
+stance) rather than the literal surface of its words.
+
+Choose, in this order:
+- "colours": a palette in the song's feeling (and its era, album art or genre where they fit),
+  as "#rrggbb" hex for each of these keys:
 {keys}
 - "visualizer": the mood of the faint MilkDrop (Winamp) visualizer behind the notes, which
   picks presets at random but favours ones near these targets:
 {viz}
+- "emoji", chosen last, to belong in the scene you have just designed: one symbol for the song.
+  It rides the singer's pitch on screen, in front of that background and visualizer, so it
+  must fit them; a plain symbol is drawn in the "hit", "near" and "off" colours as the singer
+  is judged, a colour emoji in its own colours. It must be a single character or one emoji:
+  any Unicode symbol will do, e.g. ☾ ✶ ♜ ⚘ ☂ ✝ ⚓ ♆ ☄ ⌛ ❦ ∞ as well as 👑 🦘 💥.
+  Choose it for what the song means and makes you feel, not for a noun that happens to be in
+  its title or lyrics. A song that criticises something must not get that
+  thing's proud emblem, which would read as celebrating it; an ironic song gets a symbol that
+  carries the irony, or the feeling underneath it. Match the song's gravity: a sad, serious or
+  reflective song gets a restrained symbol, never a cartoon; only a playful or over-the-top song
+  gets a playful one. When an abstract or symmetric symbol (✶ ☾ ◈ ❖ ✺ ❂ ⚘ ∞ ☯ ✧) and a
+  pictorial one would fit about equally, lean slightly toward the abstract, symmetric one; a
+  concrete picture is right when the song is truly about that thing. Symbols the listener liked:
+  "Legendary Iron Hood" (the iron-masked villain of underground rap) 👑, "Down Under" (Australia,
+  sung with a wink) 🦘, "The Ultimate Showdown of Ultimate Destiny" (an absurd all-out battle) 💥.
 The screen is mostly background with thin note bars on it, used for minutes at a time: keep the
 background calm (very dark or very light), and make "hit", "near" and "off" easy to tell apart
 from each other at a glance, still meaning right, close and wrong. Text must be easy to read on
-the background.
+the background. A dark, brooding song wants dim, slow visuals with a little strangeness; a
+manic, playful one bright, fast, colourful ones that change often.
 
-A dark, brooding song wants dim, slow visuals with a little strangeness; a manic, playful one
-bright, fast, colourful ones that change often.
-
-Reply with JSON only: {{"emoji": "...", "colours": {{"bg": "#......", ...}}, "visualizer":
-{{"brightness": 0.0, ...}}}}"""
+Reply with JSON only, in this order: {{"colours": {{"bg": "#......", ...}}, "visualizer":
+{{"brightness": 0.0, ...}}, "emoji": "..."}}"""
 
 
 class ThemeError(SingfitError):
@@ -123,15 +162,17 @@ def schema() -> dict[str, Any]:
     }
     return obj(
         {
-            "emoji": {"type": "string"},
+            # In this order: models write JSON top to bottom, and the symbol is chosen to fit
+            # the colours and the visualizer.
             "colours": obj({k: {"type": "string"} for k in COLOURS}),
             "visualizer": obj({k: {"type": "number"} for k in VISUALIZER}),
+            "emoji": {"type": "string"},
         }
     )
 
 
-def lyric_lines(lrc: Path, n: int = LYRIC_LINES) -> list[str]:
-    """The first `n` sung lines of a generated .lrc, without its time tags."""
+def lyric_lines(lrc: Path, n: int | None = None) -> list[str]:
+    """The sung lines of a generated .lrc (all, or the first `n`), without its time tags."""
     if not lrc.is_file():
         return []
     lines = []
@@ -139,7 +180,7 @@ def lyric_lines(lrc: Path, n: int = LYRIC_LINES) -> list[str]:
         text = " ".join(LRC_TAG.sub("", raw).split())
         if text and not re.match(r"^\w+:", text):  # skip [ar:...]-style headers left as text
             lines.append(text)
-        if len(lines) >= n:
+        if n is not None and len(lines) >= n:
             break
     return lines
 
@@ -165,9 +206,9 @@ def check(raw: Any) -> tuple[dict[str, Any] | None, list[str]]:
     problems = []
     emoji = raw.get("emoji")
     if not isinstance(emoji, str) or not emoji.strip() or len(emoji.strip()) > 12:
-        problems.append('"emoji" must be one emoji')
-    elif re.search(r"[A-Za-z0-9]", emoji):
-        problems.append('"emoji" must be an emoji, not text')
+        problems.append('"emoji" must be one symbol')
+    elif re.search(r"[A-Za-z0-9\s]", emoji.strip()):
+        problems.append('"emoji" must be one symbol, not text')
     colours = raw.get("colours")
     if not isinstance(colours, dict):
         return None, problems + ['"colours" must be an object']
@@ -196,6 +237,9 @@ def check(raw: Any) -> tuple[dict[str, Any] | None, list[str]]:
         theme["visualizer"] = {
             k: round(min(max(float(viz[k]), lo), hi), 3) for k, (_, lo, hi) in VISUALIZER.items()
         }
+    for key in ("reading", "model"):  # kept for the reader: why this theme, and from what
+        if isinstance(raw.get(key), str) and raw[key].strip():
+            theme[key] = raw[key].strip()
     return theme, []
 
 
@@ -210,23 +254,26 @@ def _hue_gap(a: str, b: str) -> float:
     return min(d, 360 - d)
 
 
-def _ask(messages: list[dict[str, str]], provider: str, model: str) -> str:
+def _ask(messages: list[dict[str, str]], provider: str, model: str, as_json: bool = True) -> str:
+    """The model's text reply; as JSON in the theme's shape, or (as_json=False) prose."""
     if provider == "anthropic":
-        return _ask_claude(messages, model)
-    return _ask_mistral(messages, model)
+        return _ask_claude(messages, model, as_json)
+    return _ask_mistral(messages, model, as_json)
 
 
-def _ask_claude(messages: list[dict[str, str]], model: str) -> str:
+def _ask_claude(messages: list[dict[str, str]], model: str, as_json: bool = True) -> str:
     try:
         import anthropic
     except ImportError as e:
         raise ThemeError("themes with Claude need the SDK: uv sync --extra theme") from e
     try:
+        extra: dict[str, Any] = (
+            {"output_config": {"format": {"type": "json_schema", "schema": schema()}}}
+            if as_json
+            else {}
+        )
         reply = anthropic.Anthropic(timeout=TIMEOUT_S).messages.create(
-            model=model,
-            max_tokens=16000,
-            messages=messages,
-            output_config={"format": {"type": "json_schema", "schema": schema()}},
+            model=model, max_tokens=16000, messages=messages, **extra
         )
     except TypeError as e:  # how the SDK says it found no credentials at all
         if "authentication" not in str(e).lower():
@@ -248,18 +295,14 @@ def _ask_claude(messages: list[dict[str, str]], model: str) -> str:
     return text
 
 
-def _ask_mistral(messages: list[dict[str, str]], model: str) -> str:
+def _ask_mistral(messages: list[dict[str, str]], model: str, as_json: bool = True) -> str:
     key = api_key()
     if key is None:
         raise NoCredentials(f"themes with Mistral need your API key in {KEY_ENV}")
-    body = json.dumps(
-        {
-            "model": model,
-            "messages": messages,
-            "response_format": {"type": "json_object"},
-            "temperature": 0.7,
-        }
-    ).encode()
+    payload: dict[str, Any] = {"model": model, "messages": messages, "temperature": 0.7}
+    if as_json:
+        payload["response_format"] = {"type": "json_object"}
+    body = json.dumps(payload).encode()
     request = urllib.request.Request(
         API_URL,
         data=body,
@@ -297,16 +340,19 @@ def _ask_mistral(messages: list[dict[str, str]], model: str) -> str:
 def make_theme(
     name: str, lyrics: list[str], provider: str = "mistral", model: str | None = None
 ) -> dict[str, Any]:
-    """Ask the model for a theme; one retry with what was wrong. Raises ThemeError."""
+    """A reading of the song, then a theme designed from it (one retry with what was wrong).
+
+    Raises ThemeError."""
     if provider not in PROVIDERS:
         raise ThemeError(f"unknown theme provider {provider!r}: one of {', '.join(PROVIDERS)}")
     model = model or DEFAULT_MODELS[provider]
     keys = "\n".join(f'  "{k}": {what}' for k, (what, _) in COLOURS.items())
     viz = "\n".join(f'  "{k}": {what}' for k, (what, _, _) in VISUALIZER.items())
-    words = "Lyrics (first lines):\n" + "\n".join(lyrics) + "\n" if lyrics else ""
-    messages = [
-        {"role": "user", "content": PROMPT.format(name=name, lyrics=words, keys=keys, viz=viz)}
-    ]
+    words = "Lyrics:\n" + "\n".join(lyrics) + "\n" if lyrics else "(no lyrics)\n"
+    ask = [{"role": "user", "content": READING_PROMPT.format(name=name, lyrics=words)}]
+    reading = _ask(ask, provider, model, as_json=False).strip()
+    prompt = DESIGN_PROMPT.format(name=name, lyrics=words, reading=reading, keys=keys, viz=viz)
+    messages = [{"role": "user", "content": prompt}]
     problems: list[str] = []
     for _ in range(2):
         content = _ask(messages, provider, model)
@@ -316,6 +362,7 @@ def make_theme(
             raw = None
         theme, problems = check(raw)
         if theme is not None:
+            theme["reading"] = reading
             theme["model"] = model
             return theme
         messages += [

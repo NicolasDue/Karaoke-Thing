@@ -264,6 +264,12 @@ def prepare(
             "by Mistral (or Claude: songs.theme_provider). Also `theme = true` in [songs].",
         ),
     ] = False,
+    retheme: Annotated[
+        bool,
+        typer.Option(
+            "--retheme", help="With --theme: ask again for songs that already have a theme."
+        ),
+    ] = False,
     config: ConfigOpt = None,
 ) -> None:
     """Make every song in `source/` ready for karaoke, using all the files given for it."""
@@ -295,7 +301,7 @@ def prepare(
         nonlocal failures, theme
         made = made_paths(generated, name)
         out = generated / f"{name}{THEME_SUFFIX}"
-        if not theme or not made.melody.is_file() or (out.is_file() and not redo):
+        if not theme or not made.melody.is_file() or (out.is_file() and not (redo or retheme)):
             return
         try:
             with console.status(f"{name}: choosing its colours..."):
