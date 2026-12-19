@@ -107,6 +107,10 @@
   #done .row { display: flex; gap: 10px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
   button:disabled { opacity: 0.45; cursor: default; }
   #voice { width: 90px; accent-color: var(--accent); }
+  /* The music's MilkDrop visualizer, behind everything and barely there. In cat mode its
+     colours are turned over, so its dark ground becomes the cream paper. */
+  #viz { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; opacity: 0.07; pointer-events: none; }
+  body.cat #viz, body.light #viz { filter: invert(1) hue-rotate(180deg); opacity: 0.09; }
   #msg { padding: 0 16px 8px; color: var(--near); font-size: 13px; min-height: 20px; }
 </style>
 </head>
@@ -129,6 +133,7 @@
     <div class="stat" title="Whether you sing louder and softer where the original singer does. The &quot;loud&quot; lane shows their loudness as a line and yours over it; taller notes are sung louder. Only the ups and downs count, so your microphone's volume does not matter."><b id="dyn">–</b><span>dynamics</span></div>
   </div>
 </header>
+<canvas id="viz" aria-hidden="true"></canvas>
 <main><canvas id="roll"></canvas></main>
 <div id="lyrics"><div id="lineNow"></div><div id="lineNext"></div></div>
 <div id="msg"></div>
@@ -194,9 +199,13 @@
   </div>
   <div class="group" id="replayGroup" hidden><span class="lbl">Replay ·</span><label for="voice">Your voice</label><input type="range" id="voice" min="0" max="150" value="100"><button id="replayEnd">Back to results</button></div>
   <button id="curveBtn" aria-pressed="false" hidden title="Follow the singer's own pitch line, with its slides and bends, in place of level notes: your pitch is scored by how close you stay to the line">Pitch line</button>
+  <button id="vizBtn" aria-pressed="false" title="A faint MilkDrop visualizer of the music behind the notes">Visualizer</button>
+  <button id="themeBtn" aria-pressed="false" title="This song's own colours and emoji (chosen when it was prepared with --theme)">Song theme</button>
   <button id="catBtn" aria-pressed="false" title="The colours of a cat, and a cat at the tip of your voice">Cat mode</button>
   <button id="octave" class="on" aria-pressed="true" title="Count a note as right in any octave">Any octave</button>
 </footer>
+<script src="/vendor/butterchurn.min.js"></script>
+<script src="/vendor/butterchurnPresets.min.js"></script>
 <script>
 const DATA = /*__DATA__*/null;
 const $ = id => document.getElementById(id);
@@ -205,8 +214,20 @@ const noteName = m => NAMES[((Math.round(m) % 12) + 12) % 12] + (Math.floor(Math
 const css = name => getComputedStyle(document.body).getPropertyValue(name).trim();
 const COL = {};
 let catMode = localStorage.getItem("singfit.cat") === "1";
+let themeOn = localStorage.getItem("singfit.theme") !== "0";
+// The song's own theme (songs/theme.py: chosen by Mistral while preparing): its colours set the
+// same CSS variables cat mode does, and its emoji rides your voice as the cat does. Cat mode,
+// when on, wins.
+const THEME_KEYS = ["bg", "panel", "line", "text", "dim", "note", "hit", "near", "off", "accent", "zone"];
+let shownTheme = null;   // the loaded song's theme, if it has one (set by loadSong)
+const songTheme = () => !catMode && themeOn ? shownTheme : null;
 function setColours() {   // the canvas draws with these; they follow the page's CSS
   document.body.classList.toggle("cat", catMode);
+  const th = songTheme();
+  for (const k of THEME_KEYS) {
+    if (th) document.body.style.setProperty("--" + k, th.colours[k]); else document.body.style.removeProperty("--" + k);
+  }
+  document.body.classList.toggle("light", !!(th && th.light));
   for (const k of ["bg", "line", "text", "dim", "note", "hit", "near", "off", "accent"]) COL[k] = css("--" + k);
 }
 setColours();
@@ -515,6 +536,8 @@ const midiToHz = m => 440 * Math.pow(2, (m - 69) / 12);
 function loadSong(i) {
   stop(); endReplay(); $("done").hidden = true; take = null; takeBuf = null; finished = null;
   song = DATA.songs[i];
+  if (viz) nextPreset(2);   // each song its own look
+  shownTheme = song.theme || null; setColours(); showTheme();
   // r: the pitch the original singer sings on the note (the written note, moved by their own
   // tuning); vs: the share of the note in which their pitch can be heard at all. Both come from
   // singfit/karaoke/heard.py, which measures the original with this page's pitch detector.
@@ -665,6 +688,7 @@ async function play() {
   if (playing) return;
   if (offset >= duration() - 0.1) { offset = startOffset(); if (!replay) { resetScore(); if (take) take.fill(0); } }
   if (!replay && canRecord && !take) { takeSr = ctx.sampleRate; take = new Float32Array(Math.ceil(duration() * takeSr)); }
+  startViz();
   startedAt = ctx.currentTime; playing = true;
   if (!replay || !musicBuf) scheduleGuide(offset);
   if (!replay) { judgeFrom = offset; voiced = []; stretch++; }
@@ -676,6 +700,7 @@ async function play() {
   if (musicBuf && offset < musicBuf.duration) {
     musicGain = ctx.createGain(); musicGain.gain.value = $("music").value / 100; musicGain.connect(ctx.destination);
     musicSrc = ctx.createBufferSource(); musicSrc.buffer = musicBuf; musicSrc.connect(musicGain);
+    if (vizIn) musicSrc.connect(vizIn);   // before the volume, so the music slider does not dim it
     musicSrc.start(0, offset);
   }
   $("play").textContent = "Pause";
@@ -696,8 +721,46 @@ function seek(t) {
 }
 
 /* ---------- frame ---------- */
+/* ---------- background visualizer ----------
+   MilkDrop, Winamp's visualizer, as Butterchurn runs it in WebGL 2 (vendor/), fed the music.
+   It starts with the audio (the first Start), draws at half the window's size (it is faint and
+   soft anyway), and blends to another random preset every VIZ_HOLD_S seconds. */
+const VIZ_HOLD_S = 45, VIZ_BLEND_S = 6, VIZ_SCALE = 0.5;
+const BC = window.butterchurn && (butterchurn.default || butterchurn);
+const PRESETS = window.butterchurnPresets ? (butterchurnPresets.default || butterchurnPresets).getPresets() : {};
+const PRESET_NAMES = Object.keys(PRESETS);
+let viz = null, vizIn = null, vizNext = 0, vizOn = localStorage.getItem("singfit.viz") !== "0";
+function startViz() {
+  if (viz || !ctx || !BC || !PRESET_NAMES.length) return;
+  try {
+    vizIn = ctx.createGain();
+    viz = BC.createVisualizer(ctx, $("viz"), { width: 2, height: 2, pixelRatio: 1 });
+    viz.connectAudio(vizIn);
+    sizeViz(); nextPreset(0);
+    if (musicSrc) musicSrc.connect(vizIn);
+  } catch (e) { viz = null; vizIn = null; console.warn("No visualizer:", e); }
+}
+function sizeViz() {
+  if (!viz) return;
+  const c = $("viz"), w = Math.max(2, Math.round(innerWidth * VIZ_SCALE)), h = Math.max(2, Math.round(innerHeight * VIZ_SCALE));
+  c.width = w; c.height = h; viz.setRendererSize(w, h);
+}
+function nextPreset(blend) {
+  viz.loadPreset(PRESETS[PRESET_NAMES[Math.floor(Math.random() * PRESET_NAMES.length)]], blend);
+  vizNext = performance.now() + VIZ_HOLD_S * 1000;
+}
+function showViz() {
+  $("vizBtn").classList.toggle("on", vizOn); $("vizBtn").setAttribute("aria-pressed", vizOn);
+  $("viz").hidden = !vizOn;
+  if (!BC || !PRESET_NAMES.length) $("vizBtn").hidden = true;
+}
+$("vizBtn").onclick = () => { vizOn = !vizOn; localStorage.setItem("singfit.viz", vizOn ? "1" : "0"); showViz(); };
+addEventListener("resize", sizeViz);
+showViz();
+
 function frame(ts) {
   requestAnimationFrame(frame);
+  if (viz && vizOn) { if (ts > vizNext) nextPreset(VIZ_BLEND_S); viz.render(); }
   const dt = Math.min(0.1, (ts - lastFrame) / 1000); lastFrame = ts;
   frameAvg += (dt - frameAvg) * 0.02;
   if (ctx && ts - lastPoll > 5000) { lastPoll = ts; findDevices().then(pollDelay); }
@@ -1186,7 +1249,7 @@ function draw(t, shown, diff, target) {
   const curved = curveMode && !!song.curve;
   const x = time => GUT + (W - GUT) * (HEAD + (time - t) / VIEW_S);
   const y = m => 8 + (hi - m + 0.5) * rowH;
-  g.fillStyle = COL.bg; g.fillRect(0, 0, W, H);
+  g.clearRect(0, 0, W, H);   // the page's background (and the visualizer) shows through
   g.font = "11px system-ui, sans-serif"; g.textBaseline = "middle";
   for (let m = lo; m <= hi; m++) {
     const natural = ![1, 3, 6, 8, 10].includes(((m % 12) + 12) % 12);
@@ -1290,9 +1353,10 @@ function draw(t, shown, diff, target) {
     const yy = Math.max(8, Math.min(H - 118, y(shown)));
     g.fillStyle = c; g.globalAlpha = 0.25; g.beginPath(); g.arc(px, yy, 13, 0, 7); g.fill();
     g.globalAlpha = 1;
-    if (catMode) {   // the cat rides the tip of your voice, its halo still says how close you are
+    const rider = catMode ? "\u{1F431}" : songTheme() ? songTheme().emoji : null;
+    if (rider) {   // the cat (or the song's emoji) rides the tip of your voice; its halo still says how close you are
       g.font = "28px system-ui, 'Apple Color Emoji', 'Noto Color Emoji', sans-serif";
-      g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("\u{1F431}", px, yy + 1);
+      g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(rider, px, yy + 1);
     } else { g.beginPath(); g.arc(px, yy, 6, 0, 7); g.fill(); }
   }
   // countdown to the next entry
@@ -1464,6 +1528,15 @@ $("catBtn").onclick = () => {
   setColours(); showCatMode();
 };
 showCatMode();
+function showTheme() {
+  $("themeBtn").hidden = !(song && song.theme);
+  $("themeBtn").classList.toggle("on", themeOn); $("themeBtn").setAttribute("aria-pressed", themeOn);
+  if (song && song.theme) $("themeBtn").textContent = song.theme.emoji + " Song theme";
+}
+$("themeBtn").onclick = () => {
+  themeOn = !themeOn; localStorage.setItem("singfit.theme", themeOn ? "1" : "0");
+  setColours(); showTheme();
+};
 function showCurveMode() {
   $("curveBtn").classList.toggle("on", curveMode); $("curveBtn").setAttribute("aria-pressed", curveMode);
 }

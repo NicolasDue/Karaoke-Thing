@@ -77,6 +77,7 @@ def song_payload(
         "voiced": _per_note(voiced, song),
         "curve": dict(curve) if curve else None,
         "audio": None,  # URL of the instrumental, set by the caller when there is one
+        "theme": None,  # the song's colours and emoji (songs/theme.py), set by the caller
         "shift_original": None,
         "shift_best": None,
     }
@@ -108,6 +109,11 @@ def _other_sounds(onsets: Sequence[float], others: Sequence[float], song: Song) 
     outside the melody."""
     sung = set(_sung_onsets(onsets, song))
     return sorted({round(t, 3) for t in [*onsets, *others]} - sung)
+
+
+# Third-party scripts the page loads (see vendor/README.md): served from the package.
+VENDOR_DIR = resources.files(__package__).joinpath("vendor")
+VENDOR = ("butterchurn.min.js", "butterchurnPresets.min.js")
 
 
 def build_page(songs: Sequence[dict[str, Any]]) -> str:
@@ -149,6 +155,9 @@ def make_server(
             path = self.path.split("?")[0]
             if path in ("/", "/index.html"):
                 self._send(body, "text/html; charset=utf-8")
+                return
+            if path.startswith("/vendor/") and path[8:] in VENDOR:
+                self._send(VENDOR_DIR.joinpath(path[8:]).read_bytes(), "text/javascript")
                 return
             if path.startswith("/audio/") and path[7:].isdigit() and int(path[7:]) < len(files):
                 try:

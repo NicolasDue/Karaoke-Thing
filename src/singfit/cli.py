@@ -256,10 +256,19 @@ def prepare(
         list[str] | None,
         typer.Option("--only", help="Only songs whose name contains this text (repeatable)."),
     ] = None,
+    theme: Annotated[
+        bool,
+        typer.Option(
+            "--theme",
+            help="Give songs without one their own colours and emoji, chosen by Mistral "
+            "(needs MISTRAL_API_KEY). Also `theme = true` in [songs].",
+        ),
+    ] = False,
     config: ConfigOpt = None,
 ) -> None:
     """Make every song in `source/` ready for karaoke, using all the files given for it."""
-    from .songs.library import GENERATED, SOURCE, find_given
+    from .songs import theme as themes
+    from .songs.library import GENERATED, SOURCE, THEME_SUFFIX, find_given, made_paths
     from .songs.prepare import is_current, prepare_song
 
     source, generated = library / SOURCE, library / GENERATED
@@ -275,8 +284,28 @@ def prepare(
             songs = [g for g in songs if any(o.lower() in g.name.lower() for o in only)]
             if not songs:
                 raise SingfitError(f"no song in {source} matches {', '.join(only)}")
+        theme = theme or cfg.songs.theme
+        key = themes.api_key() if theme else None
+        if theme and key is None:
+            raise SingfitError(f"--theme needs your Mistral API key in {themes.KEY_ENV}")
     except (SingfitError, OSError) as e:
         _fail(e)
+
+    def give_theme(name: str, label: str) -> None:
+        made = made_paths(generated, name)
+        out = generated / f"{name}{THEME_SUFFIX}"
+        if key is None or not made.melody.is_file() or (out.is_file() and not redo):
+            return
+        try:
+            with console.status(f"{name}: choosing its colours..."):
+                got = themes.make_theme(
+                    name, themes.lyric_lines(made.lyrics), key, cfg.songs.theme_model
+                )
+            themes.save_theme(out, got)
+            console.print(f"{label}: theme {got['emoji']}")
+        except (SingfitError, OSError) as e:
+            err.print(f"[yellow]no theme[/yellow] for {name}: {e}")
+
     names = {"audio": "recording", "words": "lyrics", "timed": "timed lyrics", "melody": "MIDI"}
     done = failed = 0
     for n, given in enumerate(songs, 1):
@@ -284,6 +313,7 @@ def prepare(
         have = ", ".join(names[k] for k in given.files())
         if not redo and is_current(given, generated):
             console.print(f"{label}: up to date [dim]({have})[/dim]")
+            give_theme(given.name, label)
             continue
         try:
             with console.status(f"{given.name} ({n}/{len(songs)}): working from {have}..."):
@@ -298,6 +328,7 @@ def prepare(
             lines = f", {out.lines} lyric lines" if out.lines else ""
             console.print(f"{label}: {out.notes} notes{lines} [dim](from {have})[/dim]")
             done += 1
+            give_theme(given.name, label)
         for remark in out.remarks:
             console.print(f"  [yellow]·[/yellow] {remark}")
     if done:
@@ -345,6 +376,8 @@ def karaoke(
     from .karaoke.history import FLAGS_STORE
     from .karaoke.server import build_page, make_server, song_payload
     from .songs.from_audio import instrumental_for, vocals_for
+    from .songs.library import THEME_SUFFIX
+    from .songs.theme import load_theme
 
     try:
         cfg = Config.load(config)
@@ -375,6 +408,9 @@ def karaoke(
                 # only the first time after a song is prepared.
                 heard = original_targets(voice, song.notes) if voice is not None else {}
                 data = song_payload(song, profile=prof, config=cfg, **heard)
+                theme = load_theme(path.with_name(path.stem + THEME_SUFFIX))
+                if theme is not None:
+                    data["theme"] = theme
                 backing = instrumental_for(path)
                 if backing is not None:
                     data["audio"] = f"/audio/{len(audio_files)}"

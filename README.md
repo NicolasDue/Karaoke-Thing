@@ -116,6 +116,17 @@ run on the isolated original voice when the karaoke starts.
   where it matches best: the song's name weighs most, then the artist, then the lyrics, so a
   line you remember finds a song whose title you forgot (the matching line is shown under it).
   Words sung in the order typed count more. ↑ / ↓ and Enter pick, Esc closes.
+- **Visualizer** (on by default): the music drives a MilkDrop visualizer (Winamp's, as
+  [Butterchurn](https://github.com/jberg/butterchurn) runs it in the browser) behind the
+  notes, barely visible, starting at the first Start. A random classic preset per song, blending
+  into another every 45 s. The button turns it off.
+- **Song theme**: songs prepared with `--theme` (or `make themes`) have their own colours and an
+  emoji that rides your voice, as the cat does in cat mode; the button (with the emoji) turns
+  it off, and cat mode wins over it. Mistral chooses them from the song's name and its first 16
+  lyric lines, which are sent to Mistral; the colours are checked for readable contrast before
+  they are kept, in `songs/generated/Song.theme.json` (edit it by hand, or delete it to ask
+  again). It needs your key in `MISTRAL_API_KEY`; `make themes` reads it from the macOS
+  Keychain (service `MISTRAL_API_KEY`). `theme = true` in `[songs]` does it on every `prepare`.
 - **Key**: `−` / `+` move the melody by semitones. Each song starts as written. With
   `--profile`, "Your octave" moves it to the original key at the octave that suits your voice,
   and "Your best key" jumps to the easiest key.
