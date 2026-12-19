@@ -78,12 +78,12 @@ def test_make_theme_retries_once_with_what_was_wrong(monkeypatch):
     replies = [json.dumps(with_colour(text="#1a1d2a")), json.dumps(GOOD)]
     sent = []
 
-    def fake_ask(messages, key, model):
+    def fake_ask(messages, provider, model):
         sent.append(list(messages))
         return replies.pop(0)
 
     monkeypatch.setattr(themes, "_ask", fake_ask)
-    theme = themes.make_theme("Song", ["a line"], "k", "m")
+    theme = themes.make_theme("Song", ["a line"], "anthropic", "m")
     assert theme["emoji"] == "🌞" and theme["model"] == "m"
     assert len(sent) == 2 and '"text"' in sent[1][-1]["content"]
 
@@ -95,3 +95,66 @@ def test_saved_theme_round_trips(tmp_path):
     assert themes.load_theme(path) == theme
     path.write_text("{broken")
     assert themes.load_theme(path) is None
+
+
+def test_visualizer_targets_are_kept_and_clamped():
+    viz = {
+        "brightness": 0.2,
+        "motion": 1.4,
+        "colour": 0.5,
+        "hue": 400,
+        "hue_weight": 0.3,
+        "wildcard": 0.9,
+        "hold_s": 3,
+    }
+    theme, problems = themes.check({**GOOD, "visualizer": viz})
+    assert problems == []
+    v = theme["visualizer"]
+    assert v["brightness"] == 0.2 and v["motion"] == 1 and v["hue"] == 360
+    assert v["wildcard"] == 0.5 and v["hold_s"] == 10
+
+
+def test_a_theme_without_visualizer_targets_still_has_its_colours():
+    theme, problems = themes.check({**GOOD, "visualizer": {"brightness": "dark"}})
+    assert problems == [] and "visualizer" not in theme
+
+
+def test_schema_asks_for_every_key():
+    s = themes.schema()
+    assert s["required"] == ["emoji", "colours", "visualizer"]
+    assert set(s["properties"]["colours"]["required"]) == set(themes.COLOURS)
+    assert set(s["properties"]["visualizer"]["required"]) == set(themes.VISUALIZER)
+
+
+def test_mistral_reply_in_parts_is_read_as_its_text(monkeypatch):
+    reply = {
+        "choices": [
+            {
+                "message": {
+                    "content": [
+                        {"type": "thinking", "thinking": [{"type": "text", "text": "hmm"}]},
+                        {"type": "text", "text": '{"emoji": "x"}'},
+                    ]
+                }
+            }
+        ]
+    }
+
+    class Fake:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, *a):
+            return json.dumps(reply).encode()
+
+    monkeypatch.setenv(themes.KEY_ENV, "k")
+    monkeypatch.setattr(themes.urllib.request, "urlopen", lambda *a, **k: Fake())
+    assert themes._ask_mistral([{"role": "user", "content": "q"}], "m") == '{"emoji": "x"}'
+
+
+def test_unknown_provider_is_refused():
+    with pytest.raises(themes.ThemeError):
+        themes.make_theme("Song", [], "openai")

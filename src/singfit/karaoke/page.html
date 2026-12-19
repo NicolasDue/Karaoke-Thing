@@ -536,8 +536,8 @@ const midiToHz = m => 440 * Math.pow(2, (m - 69) / 12);
 function loadSong(i) {
   stop(); endReplay(); $("done").hidden = true; take = null; takeBuf = null; finished = null;
   song = DATA.songs[i];
-  if (viz) nextPreset(2);   // each song its own look
   shownTheme = song.theme || null; setColours(); showTheme();
+  if (viz) nextPreset(2);   // each song its own look
   // r: the pitch the original singer sings on the note (the written note, moved by their own
   // tuning); vs: the share of the note in which their pitch can be heard at all. Both come from
   // singfit/karaoke/heard.py, which measures the original with this page's pitch detector.
@@ -724,12 +724,40 @@ function seek(t) {
 /* ---------- background visualizer ----------
    MilkDrop, Winamp's visualizer, as Butterchurn runs it in WebGL 2 (vendor/), fed the music.
    It starts with the audio (the first Start), draws at half the window's size (it is faint and
-   soft anyway), and blends to another random preset every VIZ_HOLD_S seconds. */
+   soft anyway), and blends to another preset every VIZ_HOLD_S seconds (or the song theme's).
+   Which preset: at random, but a song theme's visualizer targets (songs/theme.py) weigh each
+   preset by how close its measured looks (DATA.presets, from bench/preset_traits.js, ranked
+   over all presets) are to them; its `wildcard` share of picks takes any preset at all. Presets
+   that measured blank or frozen are left out, and the last few are not repeated. */
 const VIZ_HOLD_S = 45, VIZ_BLEND_S = 6, VIZ_SCALE = 0.5;
 const BC = window.butterchurn && (butterchurn.default || butterchurn);
 const PRESETS = window.butterchurnPresets ? (butterchurnPresets.default || butterchurnPresets).getPresets() : {};
 const PRESET_NAMES = Object.keys(PRESETS);
 let viz = null, vizIn = null, vizNext = 0, vizOn = localStorage.getItem("singfit.viz") !== "0";
+const TRAITS = DATA.presets || {}, RANK = {}, recentPresets = [];
+for (const k of ["brightness", "colour", "motion"]) {
+  const known = PRESET_NAMES.filter(n => TRAITS[n]).sort((a, b) => TRAITS[a][k] - TRAITS[b][k]);
+  known.forEach((n, i) => { (RANK[n] = RANK[n] || {})[k] = i / Math.max(1, known.length - 1); });
+}
+const usable = n => !TRAITS[n] || (TRAITS[n].brightness >= 0.02 && TRAITS[n].motion >= 0.006);
+const vizWant = () => themeOn && shownTheme && shownTheme.visualizer ? shownTheme.visualizer : null;
+function pickPreset() {
+  const pool = PRESET_NAMES.filter(n => usable(n) && !recentPresets.includes(n));
+  const want = vizWant();
+  if (!want || !Object.keys(RANK).length || Math.random() < want.wildcard) return pool[Math.floor(Math.random() * pool.length)];
+  const hueGap = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
+  const weights = pool.map(n => {
+    const r = RANK[n], t = TRAITS[n];
+    if (!r) return 0;
+    let d2 = ((r.brightness - want.brightness) / 0.2) ** 2 + ((r.motion - want.motion) / 0.25) ** 2
+      + ((r.colour - want.colour) / 0.3) ** 2;
+    d2 += want.hue_weight * t.hue_strength * (hueGap(t.hue, want.hue) / 60) ** 2;   // a weak hue is barely held to it
+    return Math.exp(-d2 / 2);
+  });
+  let x = Math.random() * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < pool.length; i++) { x -= weights[i]; if (x <= 0) return pool[i]; }
+  return pool[pool.length - 1];
+}
 function startViz() {
   if (viz || !ctx || !BC || !PRESET_NAMES.length) return;
   try {
@@ -746,8 +774,10 @@ function sizeViz() {
   c.width = w; c.height = h; viz.setRendererSize(w, h);
 }
 function nextPreset(blend) {
-  viz.loadPreset(PRESETS[PRESET_NAMES[Math.floor(Math.random() * PRESET_NAMES.length)]], blend);
-  vizNext = performance.now() + VIZ_HOLD_S * 1000;
+  const name = pickPreset();
+  viz.loadPreset(PRESETS[name], blend);
+  recentPresets.push(name); if (recentPresets.length > 8) recentPresets.shift();
+  vizNext = performance.now() + (vizWant() ? vizWant().hold_s : VIZ_HOLD_S) * 1000;
 }
 function showViz() {
   $("vizBtn").classList.toggle("on", vizOn); $("vizBtn").setAttribute("aria-pressed", vizOn);
@@ -1535,7 +1565,7 @@ function showTheme() {
 }
 $("themeBtn").onclick = () => {
   themeOn = !themeOn; localStorage.setItem("singfit.theme", themeOn ? "1" : "0");
-  setColours(); showTheme();
+  setColours(); showTheme(); if (viz) nextPreset(3);
 };
 function showCurveMode() {
   $("curveBtn").classList.toggle("on", curveMode); $("curveBtn").setAttribute("aria-pressed", curveMode);

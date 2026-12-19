@@ -30,6 +30,9 @@ ml = [
     "einops>=0.8.2",
     "transformers>=5.27.1",
 ]
+theme = [
+    "anthropic>=2.23.0",
+]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.5"]

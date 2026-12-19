@@ -103,10 +103,13 @@ class SongsConfig:
     # A song given as a recording only: hear its lyrics in the voice (Whisper), then time each
     # word as given lyrics are. Needs the `ml` extra and Whisper's weights.
     transcribe: bool = True
-    # Ask Mistral for each song's colours and emoji (`prepare --theme` does it once). Needs
-    # MISTRAL_API_KEY in the environment; sends the song's name and first lyric lines.
+    # Ask a language model for each song's colours, emoji and visualizer mood (`prepare
+    # --theme` does it once). Sends the song's name and its first lyric lines. Provider
+    # "anthropic" (Claude; `ant auth login` or ANTHROPIC_API_KEY; the `theme` extra) or
+    # "mistral" (MISTRAL_API_KEY); an empty model means the provider's default (songs/theme.py).
     theme: bool = False
-    theme_model: str = "mistral-large-latest"
+    theme_provider: str = "anthropic"
+    theme_model: str = ""
     # MIDI track names, matched case-insensitively (see songs.midi.vocal_name_tier).
     vocal_track_pattern: str = r"voc|voice|vox|melod|sing|voz|chant|lyric"
     choir_track_pattern: str = r"oo+hs|aa+hs|choir"

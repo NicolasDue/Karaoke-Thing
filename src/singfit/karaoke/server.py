@@ -119,7 +119,12 @@ VENDOR = ("butterchurn.min.js", "butterchurnPresets.min.js")
 def build_page(songs: Sequence[dict[str, Any]]) -> str:
     """The page with the songs embedded: one self-contained HTML document."""
     template = resources.files(__package__).joinpath("page.html").read_text(encoding="utf-8")
-    data = json.dumps({"songs": list(songs)}, ensure_ascii=False).replace("</", "<\\/")
+    # How each visualizer preset looks (measured by bench/preset_traits.js), for song themes.
+    traits = json.loads(
+        resources.files(__package__).joinpath("preset_traits.json").read_text(encoding="utf-8")
+    )
+    data = json.dumps({"songs": list(songs), "presets": traits}, ensure_ascii=False)
+    data = data.replace("</", "<\\/")
     assert PLACEHOLDER in template
     return template.replace(PLACEHOLDER, data, 1)
 

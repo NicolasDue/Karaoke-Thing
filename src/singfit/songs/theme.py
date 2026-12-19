@@ -1,4 +1,4 @@
-"""A colour theme and an emoji for each song, chosen by a language model (Mistral).
+"""A colour theme, an emoji and a visualizer mood for each song, chosen by a language model.
 
 The karaoke page keeps its layout; a theme only gives it the song's colours (the same CSS
 variables cat mode sets) and an emoji that rides the tip of your voice, as the cat does. Asked
@@ -10,7 +10,14 @@ contrast 4.5:1), the dim text and the three judgement colours visible on it. A t
 is sent back once with what failed; if it fails again there is no theme, and the page keeps its
 own colours.
 
-The API key is read from the environment (`MISTRAL_API_KEY`) and never written anywhere.
+The visualizer mood is a set of continuous targets (how bright, how fast-moving, how colourful,
+which hue and how much it matters) that the page compares with each MilkDrop preset's measured
+looks (karaoke/preset_traits.json) to favour the presets that fit, while still picking at
+random; `wildcard` is the share of picks taken from any preset, and `hold_s` how long each stays.
+
+The model is Claude (Haiku, through the `anthropic` SDK; credentials as the SDK finds them:
+ANTHROPIC_API_KEY, or a signed-in `ant auth login` profile) or Mistral (MISTRAL_API_KEY), per
+`songs.theme_provider`. Keys are read from the environment and never written anywhere.
 """
 
 from __future__ import annotations
@@ -27,6 +34,8 @@ from ..errors import SingfitError
 
 API_URL = "https://api.mistral.ai/v1/chat/completions"
 KEY_ENV = "MISTRAL_API_KEY"
+PROVIDERS = ("anthropic", "mistral")
+DEFAULT_MODELS = {"anthropic": "claude-haiku-5-5", "mistral": "mistral-large-latest"}
 TIMEOUT_S = 60
 LYRIC_LINES = 16  # the first lines are enough for the mood; the model often knows the song
 
@@ -45,6 +54,16 @@ COLOURS = {
     "accent": ("highlights, the active button, your voice's dot", 2.5),
     "zone": ("the in-tune zone of the tuner bar, soft", None),
 }
+# The visualizer targets, each 0..1 unless said: (meaning, low, high).
+VISUALIZER = {
+    "brightness": ("how bright the visuals are: 0 the darkest presets, 1 the brightest", 0, 1),
+    "motion": ("how fast they move: 0 slow drifting, 1 frantic", 0, 1),
+    "colour": ("how colourful: 0 near grey, 1 saturated", 0, 1),
+    "hue": ("the main hue wanted, in degrees (0 red, 60 yellow, 120 green, 240 blue)", 0, 360),
+    "hue_weight": ("how much that hue matters: 0 not at all, 1 a lot", 0, 1),
+    "wildcard": ("share of preset changes that jump to any preset at all, for surprise", 0, 0.5),
+    "hold_s": ("seconds each preset stays before blending to the next", 10, 120),
+}
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 LRC_TAG = re.compile(r"\[[^\]]*\]|<[^>]*>")
 
@@ -58,12 +77,19 @@ Choose:
 - "colours": a palette in the song's mood (its album art, era, genre or story), as "#rrggbb"
   hex for each of these keys:
 {keys}
+- "visualizer": the mood of the faint MilkDrop (Winamp) visualizer behind the notes, which
+  picks presets at random but favours ones near these targets:
+{viz}
 The screen is mostly background with thin note bars on it, used for minutes at a time: keep the
 background calm (very dark or very light), and make "hit", "near" and "off" easy to tell apart
 from each other at a glance, still meaning right, close and wrong. Text must be easy to read on
 the background.
 
-Reply with JSON only: {{"emoji": "...", "colours": {{"bg": "#......", ...}}}}"""
+A dark, brooding song wants dim, slow visuals with a little strangeness; a manic, playful one
+bright, fast, colourful ones that change often.
+
+Reply with JSON only: {{"emoji": "...", "colours": {{"bg": "#......", ...}}, "visualizer":
+{{"brightness": 0.0, ...}}}}"""
 
 
 class ThemeError(SingfitError):
@@ -72,6 +98,23 @@ class ThemeError(SingfitError):
 
 def api_key() -> str | None:
     return os.environ.get(KEY_ENV) or None
+
+
+def schema() -> dict[str, Any]:
+    """The reply's JSON schema, for structured outputs (ranges are checked in `check`)."""
+    obj = lambda props: {  # noqa: E731
+        "type": "object",
+        "properties": props,
+        "required": list(props),
+        "additionalProperties": False,
+    }
+    return obj(
+        {
+            "emoji": {"type": "string"},
+            "colours": obj({k: {"type": "string"} for k in COLOURS}),
+            "visualizer": obj({k: {"type": "number"} for k in VISUALIZER}),
+        }
+    )
 
 
 def lyric_lines(lrc: Path, n: int = LYRIC_LINES) -> list[str]:
@@ -134,6 +177,12 @@ def check(raw: Any) -> tuple[dict[str, Any] | None, list[str]]:
         "colours": {k: colours[k].lower() for k in COLOURS},
         "light": _luminance(bg) > 0.4,
     }
+    viz = raw.get("visualizer")
+    if isinstance(viz, dict) and all(isinstance(viz.get(k), int | float) for k in VISUALIZER):
+        # Out of range is clamped, not refused: the colours are what must be right.
+        theme["visualizer"] = {
+            k: round(min(max(float(viz[k]), lo), hi), 3) for k, (_, lo, hi) in VISUALIZER.items()
+        }
     return theme, []
 
 
@@ -148,7 +197,47 @@ def _hue_gap(a: str, b: str) -> float:
     return min(d, 360 - d)
 
 
-def _ask(messages: list[dict[str, str]], key: str, model: str) -> str:
+def _ask(messages: list[dict[str, str]], provider: str, model: str) -> str:
+    if provider == "anthropic":
+        return _ask_claude(messages, model)
+    return _ask_mistral(messages, model)
+
+
+def _ask_claude(messages: list[dict[str, str]], model: str) -> str:
+    try:
+        import anthropic
+    except ImportError as e:
+        raise ThemeError("themes with Claude need the SDK: uv sync --extra theme") from e
+    try:
+        reply = anthropic.Anthropic(timeout=TIMEOUT_S).messages.create(
+            model=model,
+            max_tokens=16000,
+            messages=messages,
+            output_config={"format": {"type": "json_schema", "schema": schema()}},
+        )
+    except anthropic.AuthenticationError as e:
+        raise ThemeError(
+            "Claude refused the credentials: sign in with `ant auth login`, or set "
+            "ANTHROPIC_API_KEY"
+        ) from e
+    except anthropic.APIStatusError as e:
+        raise ThemeError(f"Claude answered {e.status_code}: {e.message}") from e
+    except anthropic.APIConnectionError as e:
+        raise ThemeError(f"could not reach Claude: {e}") from e
+    except anthropic.AnthropicError as e:  # e.g. no credentials found at all
+        raise ThemeError(f"Claude: {e}") from e
+    if reply.stop_reason == "refusal":
+        raise ThemeError("Claude declined to theme this song")
+    text = "".join(b.text for b in reply.content if b.type == "text")
+    if not text:
+        raise ThemeError(f"no answer from Claude (stopped: {reply.stop_reason})")
+    return text
+
+
+def _ask_mistral(messages: list[dict[str, str]], model: str) -> str:
+    key = api_key()
+    if key is None:
+        raise ThemeError(f"themes with Mistral need your API key in {KEY_ENV}")
     body = json.dumps(
         {
             "model": model,
@@ -175,19 +264,36 @@ def _ask(messages: list[dict[str, str]], key: str, model: str) -> str:
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
         raise ThemeError(f"could not reach Mistral: {e}") from e
     try:
-        return data["choices"][0]["message"]["content"]
+        content = data["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError) as e:
         raise ThemeError("unexpected reply from Mistral") from e
+    if isinstance(content, list):  # reasoning models answer in parts: thinking, then text
+        content = "".join(
+            part.get("text", "")
+            for part in content
+            if isinstance(part, dict) and part.get("type") == "text"
+        )
+    if not isinstance(content, str) or not content.strip():
+        raise ThemeError("no text in Mistral's reply")
+    return content
 
 
-def make_theme(name: str, lyrics: list[str], key: str, model: str) -> dict[str, Any]:
+def make_theme(
+    name: str, lyrics: list[str], provider: str = "anthropic", model: str | None = None
+) -> dict[str, Any]:
     """Ask the model for a theme; one retry with what was wrong. Raises ThemeError."""
+    if provider not in PROVIDERS:
+        raise ThemeError(f"unknown theme provider {provider!r}: one of {', '.join(PROVIDERS)}")
+    model = model or DEFAULT_MODELS[provider]
     keys = "\n".join(f'  "{k}": {what}' for k, (what, _) in COLOURS.items())
+    viz = "\n".join(f'  "{k}": {what}' for k, (what, _, _) in VISUALIZER.items())
     words = "Lyrics (first lines):\n" + "\n".join(lyrics) + "\n" if lyrics else ""
-    messages = [{"role": "user", "content": PROMPT.format(name=name, lyrics=words, keys=keys)}]
+    messages = [
+        {"role": "user", "content": PROMPT.format(name=name, lyrics=words, keys=keys, viz=viz)}
+    ]
     problems: list[str] = []
     for _ in range(2):
-        content = _ask(messages, key, model)
+        content = _ask(messages, provider, model)
         try:
             raw = json.loads(content)
         except json.JSONDecodeError:

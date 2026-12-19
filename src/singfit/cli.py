@@ -260,8 +260,8 @@ def prepare(
         bool,
         typer.Option(
             "--theme",
-            help="Give songs without one their own colours and emoji, chosen by Mistral "
-            "(needs MISTRAL_API_KEY). Also `theme = true` in [songs].",
+            help="Give songs without one their own colours, emoji and visualizer mood, chosen "
+            "by Claude (or Mistral: songs.theme_provider). Also `theme = true` in [songs].",
         ),
     ] = False,
     config: ConfigOpt = None,
@@ -285,26 +285,35 @@ def prepare(
             if not songs:
                 raise SingfitError(f"no song in {source} matches {', '.join(only)}")
         theme = theme or cfg.songs.theme
-        key = themes.api_key() if theme else None
-        if theme and key is None:
-            raise SingfitError(f"--theme needs your Mistral API key in {themes.KEY_ENV}")
+        if theme and cfg.songs.theme_provider not in themes.PROVIDERS:
+            raise SingfitError(f"songs.theme_provider must be one of {', '.join(themes.PROVIDERS)}")
     except (SingfitError, OSError) as e:
         _fail(e)
+    failures = 0  # in a row: after two (no credentials, say), stop asking
 
     def give_theme(name: str, label: str) -> None:
+        nonlocal failures, theme
         made = made_paths(generated, name)
         out = generated / f"{name}{THEME_SUFFIX}"
-        if key is None or not made.melody.is_file() or (out.is_file() and not redo):
+        if not theme or not made.melody.is_file() or (out.is_file() and not redo):
             return
         try:
             with console.status(f"{name}: choosing its colours..."):
                 got = themes.make_theme(
-                    name, themes.lyric_lines(made.lyrics), key, cfg.songs.theme_model
+                    name,
+                    themes.lyric_lines(made.lyrics),
+                    cfg.songs.theme_provider,
+                    cfg.songs.theme_model or None,
                 )
             themes.save_theme(out, got)
+            failures = 0
             console.print(f"{label}: theme {got['emoji']}")
         except (SingfitError, OSError) as e:
             err.print(f"[yellow]no theme[/yellow] for {name}: {e}")
+            failures += 1
+            if failures >= 2:
+                err.print("[yellow]Stopped asking for themes[/yellow] after two failures.")
+                theme = False
 
     names = {"audio": "recording", "words": "lyrics", "timed": "timed lyrics", "melody": "MIDI"}
     done = failed = 0
@@ -352,10 +361,10 @@ def karaoke(
     port: Annotated[
         int,
         typer.Option(
-            help="Port to serve on. Fixed by default so the browser remembers the microphone "
+            help="Port to serve on: 5010, SOLO. Fixed so the browser remembers the microphone "
             "permission; 0 picks a free one."
         ),
-    ] = 8765,
+    ] = 5010,
     no_open: Annotated[bool, typer.Option("--no-open", help="Do not open the browser.")] = False,
     config: ConfigOpt = None,
 ) -> None:
