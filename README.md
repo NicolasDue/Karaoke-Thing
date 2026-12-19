@@ -159,7 +159,14 @@ run on the isolated original voice when the karaoke starts.
   weights. Both pitch scores are worked out whichever is shown, so the button only switches
   what you see, and both are saved with the take (`pitch_notes`, `pitch_line`; `pitch` is the
   one shown).
-- **Effects** (on by default; under Options): the page answers how you sing. A "heat" from 0
+- **Effects** (under Options: None, Low, Medium, High, CRAZY; Medium to begin with): the
+  setting is one number that multiplies every effect below (0, 0.45, 1, 1.7, 3), and the less
+  essential ones wait for a higher setting. Low: a few sparks, the sung word lifting, line
+  scores, the visualizer coming forward. Medium adds the rings, beat flashes, count-in, the
+  symbol behind the notes, the slides and jumps, and the celebration. High is all of it
+  stronger, with the notes jolting on the beat and visualizer presets changing sooner. CRAZY
+  adds rainbow sparks, bursts on every beat, a spinning symbol, colours going round, and a
+  visualizer that takes over the page. The page answers how you sing. A "heat" from 0
   to 1 follows how close to the pitch you have been lately (up over about 2.5 s on pitch, down
   over 4 s off it), and everything moves with it without steps: sparks fly from your voice
   (more the closer you are and the hotter it is, with the odd copy of the song's symbol when
