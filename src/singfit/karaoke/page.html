@@ -24,10 +24,23 @@
     font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
   }
   header { display: flex; gap: 16px; align-items: center; padding: 10px 16px; flex-wrap: wrap; }
-  header select {
-    background: var(--panel); color: var(--text); border: 1px solid var(--line);
-    border-radius: 8px; padding: 7px 10px; font: inherit; max-width: 46ch;
+  #picker { position: relative; width: min(46ch, 100%); }
+  #song {
+    width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 10px; font: inherit;
   }
+  #songList {
+    position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: max(100%, 56ch);
+    max-height: 60vh; overflow-y: auto; margin: 0; padding: 4px; list-style: none;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+  #songList li { padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+  #songList li.active { background: var(--line); }
+  #songList li.current { color: var(--accent); }
+  #songList .tag, #songList .empty { color: var(--dim); font-size: 12px; }
+  #songList .lyric { display: block; color: var(--dim); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #songList mark { background: none; color: var(--text); font-weight: 600; }
   .hud { margin-left: auto; display: flex; gap: 22px; align-items: center; }
   .stat { text-align: right; }
   .stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; line-height: 1.1; }
@@ -99,7 +112,12 @@
 </head>
 <body>
 <header>
-  <select id="song" aria-label="Song"></select>
+  <div id="picker">
+    <input id="song" type="text" role="combobox" aria-label="Song: type to search titles and lyrics"
+      aria-autocomplete="list" aria-controls="songList" aria-expanded="false" autocomplete="off" spellcheck="false"
+      title="Search by title, artist or a line of the lyrics (press / to search)">
+    <ul id="songList" role="listbox" hidden></ul>
+  </div>
   <div class="hud">
     <div class="stat" id="tuner">
       <b id="sungNote">–</b><span id="sungInfo">your note</span>
@@ -1293,9 +1311,130 @@ function rr(x, y, w, h, r) {
 }
 
 /* ---------- controls ---------- */
-const sel = $("song");
-DATA.songs.forEach((s, i) => { const o = document.createElement("option"); o.value = i; o.textContent = s.title + (s.lines.length ? "" : "  (no lyrics)"); sel.appendChild(o); });
-sel.onchange = () => loadSong(+sel.value);
+/* ---------- song search ----------
+   Each word typed is matched against the song's name, its artist and its lyrics, and counts
+   at its best place, weighted by where: the name most, the artist less, the lyrics least. A
+   word matches whole, as the start of a word, inside a word or with one typo, each worth less.
+   The whole query found as one piece in the name, the artist or a lyric line earns a bonus, as
+   do several typed words heard in one line. At least half the typed words must match. */
+const WEIGHT = { name: 10, artist: 5, lyrics: 2 };
+const fold = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+  .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const SEARCH = DATA.songs.map(s => {
+  const dash = s.title.indexOf(" - ");
+  const name = fold(dash >= 0 ? s.title.slice(dash + 3) : s.title);
+  const artist = dash >= 0 ? fold(s.title.slice(0, dash)) : "";
+  const lines = s.lines.map(l => l.map(w => w[1]).join("").replace(/\s+/g, " ").trim()).filter(Boolean);
+  const folded = lines.map(fold);
+  return { name, artist, lines, folded, sung: " " + folded.join(" ") + " ", nameWords: name.split(" "), artistWords: artist ? artist.split(" ") : [],
+    lineWords: folded.map(l => l.split(" ")), lyricWords: [...new Set(folded.join(" ").split(" "))].filter(Boolean) };
+});
+function oneEdit(a, b) {  // a and b differ by at most one letter changed, added or removed
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++edits > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1;
+}
+function wordMatch(tok, words) {  // 0..1: how well the typed word matches the best of these words
+  let best = 0;
+  for (const w of words) {
+    if (w === tok) return 1;
+    if (tok.length >= 2 && w.startsWith(tok)) best = Math.max(best, 0.8);
+    else if (tok.length >= 3 && w.includes(tok)) best = Math.max(best, 0.5);
+    else if (tok.length >= 5 && (oneEdit(tok, w) || (w.length > tok.length && oneEdit(tok, w.slice(0, tok.length))))) best = Math.max(best, 0.4);
+  }
+  return best;
+}
+const wordsIn = (toks, ws) => toks.filter(t => wordMatch(t, ws) >= 0.8).length;
+function searchSongs(query) {
+  const q = fold(query), toks = q ? q.split(" ") : [];
+  if (!toks.length) return DATA.songs.map((s, i) => ({ i, score: 0, line: -1, toks }));
+  const out = [];
+  SEARCH.forEach((d, i) => {
+    let score = 0, matched = 0, byLyrics = 0;
+    for (const t of toks) {
+      const name = WEIGHT.name * wordMatch(t, d.nameWords), artist = WEIGHT.artist * wordMatch(t, d.artistWords);
+      const lyrics = WEIGHT.lyrics * wordMatch(t, d.lyricWords);
+      const best = Math.max(name, artist, lyrics);
+      if (best > 0) matched++;
+      if (best > 0 && lyrics === best && name < best) byLyrics++;
+      score += best;
+    }
+    if (matched * 2 < toks.length || score === 0) return;
+    if (d.name.includes(q)) score += 20 + (d.name.startsWith(q) ? 10 : 0) + (d.name === q ? 20 : 0);
+    else if (d.artist && d.artist.includes(q)) score += 8;
+    // Typed words sung in that order, line breaks or not: a strong sign, worth more the longer.
+    if (toks.length >= 2 && d.sung.includes(" " + q + " ")) score += WEIGHT.lyrics * 3 * toks.length;
+    // The lyric line (with the next one, as a phrase may run over) that holds the most typed
+    // words: shown under the title when the lyrics found the song, and a bonus for several.
+    let line = -1, lineHits = 0;
+    d.lineWords.forEach((ws, k) => {
+      const two = ws.concat(d.lineWords[k + 1] || []);
+      const hits = toks.reduce((n, t) => n + (wordMatch(t, two) >= 0.8 ? 1 : 0), 0);
+      if (hits > lineHits || (hits === lineHits && hits > 0 && wordsIn(toks, ws) > wordsIn(toks, d.lineWords[line]))) { lineHits = hits; line = k; }
+    });
+    if (lineHits >= 2) score += WEIGHT.lyrics * 1.5 * lineHits;
+    out.push({ i, score, line: byLyrics ? line : -1, toks });
+  });
+  out.sort((a, b) => b.score - a.score || a.i - b.i);
+  // Songs far below the best match are noise (one common word somewhere in the lyrics).
+  return out.filter(r => r.score >= 0.15 * out[0].score);
+}
+const picker = $("song"), list = $("songList");
+let current = 0, found = [], active = 0;
+const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function marked(text, toks) {  // the line, with the words that match what was typed in bold
+  return text.split(/(\s+)/).map(w => {
+    const f = fold(w);
+    return f && toks.some(t => wordMatch(t, [f]) >= 0.8) ? "<mark>" + esc(w) + "</mark>" : esc(w);
+  }).join("");
+}
+function showList() {
+  found = searchSongs(picker.value === DATA.songs[current].title ? "" : picker.value);
+  list.innerHTML = found.length ? "" : '<li class="empty">No song matches</li>';
+  found.forEach((r, k) => {
+    const s = DATA.songs[r.i], li = document.createElement("li");
+    li.role = "option"; li.id = "songOpt" + k;
+    if (r.i === current) li.classList.add("current");
+    li.innerHTML = esc(s.title) + (s.lines.length ? "" : ' <span class="tag">(no lyrics)</span>')
+      + (r.line >= 0 ? '<span class="lyric">♪ ' + marked(SEARCH[r.i].lines[r.line], r.toks) + "</span>" : "");
+    li.onmousedown = e => { e.preventDefault(); pick(r.i); };
+    list.appendChild(li);
+  });
+  const here = found.findIndex(r => r.i === current);
+  setActive(picker.value === DATA.songs[current].title && here >= 0 ? here : 0);
+  list.hidden = false; picker.setAttribute("aria-expanded", "true");
+}
+function setActive(k) {
+  const items = list.querySelectorAll("li[role=option]");
+  if (!items.length) return;
+  active = (k + items.length) % items.length;
+  items.forEach((li, n) => li.classList.toggle("active", n === active));
+  items[active].scrollIntoView({ block: "nearest" });
+  picker.setAttribute("aria-activedescendant", items[active].id);
+}
+function closeList() {
+  list.hidden = true; picker.setAttribute("aria-expanded", "false"); picker.removeAttribute("aria-activedescendant");
+  picker.value = DATA.songs[current].title;
+}
+function pick(i) {
+  closeList(); picker.blur();
+  if (i !== current) { current = i; picker.value = DATA.songs[i].title; loadSong(i); }
+}
+picker.value = DATA.songs[0].title;
+picker.onfocus = () => { picker.select(); showList(); };
+picker.oninput = showList;
+picker.onblur = closeList;
+picker.onkeydown = e => {
+  if (e.key === "ArrowDown") { e.preventDefault(); if (list.hidden) showList(); else setActive(active + 1); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); setActive(active - 1); }
+  else if (e.key === "Enter") { e.preventDefault(); if (found[active]) pick(found[active].i); }
+  else if (e.key === "Escape") { e.preventDefault(); closeList(); picker.blur(); }
+};
 $("play").onclick = () => playing ? stop() : play();
 $("restart").onclick = () => { const was = playing; stop(); offset = startOffset(); if (!replay) { resetScore(); if (take) take.fill(0); } updateLyrics(offset); updateClock(offset); if (was) play(); };
 $("seek").oninput = e => seek(duration() * e.target.value / 1000);
@@ -1359,6 +1498,7 @@ document.addEventListener("keydown", e => {
   else if (e.code === "ArrowUp") setShift(shift + 1);
   else if (e.code === "ArrowDown") setShift(shift - 1);
   else if (e.code === "KeyF") flag();
+  else if (e.key === "/") { e.preventDefault(); picker.focus(); }
 });
 loadSong(0);
 requestAnimationFrame(frame);

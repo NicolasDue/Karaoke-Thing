@@ -112,6 +112,10 @@ of each note in which the original singer's pitch can be heard counts: consonant
 breath have none, for them as for you. Both are measured with the page's own pitch detector,
 run on the isolated original voice when the karaoke starts.
 
+- **Song**: type in the box at the top left (or press `/`) to search. Each word typed counts
+  where it matches best: the song's name weighs most, then the artist, then the lyrics, so a
+  line you remember finds a song whose title you forgot (the matching line is shown under it).
+  Words sung in the order typed count more. ↑ / ↓ and Enter pick, Esc closes.
 - **Key**: `−` / `+` move the melody by semitones. Each song starts as written. With
   `--profile`, "Your octave" moves it to the original key at the octave that suits your voice,
   and "Your best key" jumps to the easiest key.
