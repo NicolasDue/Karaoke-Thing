@@ -15,9 +15,9 @@ which hue and how much it matters) that the page compares with each MilkDrop pre
 looks (karaoke/preset_traits.json) to favour the presets that fit, while still picking at
 random; `wildcard` is the share of picks taken from any preset, and `hold_s` how long each stays.
 
-The model is Claude (Haiku, through the `anthropic` SDK; credentials as the SDK finds them:
-ANTHROPIC_API_KEY, or a signed-in `ant auth login` profile) or Mistral (MISTRAL_API_KEY), per
-`songs.theme_provider`. Keys are read from the environment and never written anywhere.
+The model is Mistral (MISTRAL_API_KEY; the default) or Claude (Haiku, through the `anthropic`
+SDK; credentials as the SDK finds them: ANTHROPIC_API_KEY, or a signed-in `ant auth login`
+profile), per `songs.theme_provider`. Keys are read from the environment and never written anywhere.
 """
 
 from __future__ import annotations
@@ -295,7 +295,7 @@ def _ask_mistral(messages: list[dict[str, str]], model: str) -> str:
 
 
 def make_theme(
-    name: str, lyrics: list[str], provider: str = "anthropic", model: str | None = None
+    name: str, lyrics: list[str], provider: str = "mistral", model: str | None = None
 ) -> dict[str, Any]:
     """Ask the model for a theme; one retry with what was wrong. Raises ThemeError."""
     if provider not in PROVIDERS:

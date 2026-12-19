@@ -127,12 +127,12 @@ run on the isolated original voice when the karaoke starts.
   weighed by how close its measured looks (`karaoke/preset_traits.json`, from
   `bench/preset_traits.js`) are to the targets, so a dark song mostly gets dim, slow ones with
   the odd surprise. The button (with the emoji) turns the theme off; cat mode wins over its
-  colours. Claude Haiku chooses it from the song's name and its first 16 lyric lines, which are
-  sent to Anthropic (`theme_provider = "mistral"` in `[songs]` sends them to Mistral instead);
+  colours. Mistral chooses it from the song's name and its first 16 lyric lines, which are
+  sent to Mistral (`theme_provider = "anthropic"` in `[songs]` sends them to Claude Haiku);
   the colours are checked for readable contrast before they are kept, in
-  `songs/generated/Song.theme.json` (edit it by hand, or delete it to ask again). Claude needs
-  `uv sync --extra theme` and credentials: `ant auth login`, or an `ANTHROPIC_API_KEY`; Mistral
-  needs `MISTRAL_API_KEY`. `make themes` reads either key from the macOS Keychain (services
+  `songs/generated/Song.theme.json` (edit it by hand, or delete it to ask again). Mistral needs
+  `MISTRAL_API_KEY`; Claude needs `uv sync --extra theme` and credentials: `ant auth login`, or
+  an `ANTHROPIC_API_KEY`. `make themes` reads either key from the macOS Keychain (services
   `ANTHROPIC_API_KEY`, `MISTRAL_API_KEY`). `theme = true` in `[songs]` does it on every `prepare`.
 - **Key**: `−` / `+` move the melody by semitones. Each song starts as written. With
   `--profile`, "Your octave" moves it to the original key at the octave that suits your voice,

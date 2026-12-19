@@ -261,7 +261,7 @@ def prepare(
         typer.Option(
             "--theme",
             help="Give songs without one their own colours, emoji and visualizer mood, chosen "
-            "by Claude (or Mistral: songs.theme_provider). Also `theme = true` in [songs].",
+            "by Mistral (or Claude: songs.theme_provider). Also `theme = true` in [songs].",
         ),
     ] = False,
     config: ConfigOpt = None,

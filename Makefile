@@ -12,9 +12,9 @@ prepare:
 	uv run singfit prepare songs $(CONFIG)
 
 # Give each prepared song without one its own colours, emoji and visualizer mood, chosen by
-# Claude Haiku (or Mistral, with theme_provider = "mistral" in singfit.toml). API keys are read
-# from the macOS Keychain (services ANTHROPIC_API_KEY, MISTRAL_API_KEY) for this command only;
-# with no Anthropic key there, an `ant auth login` sign-in is used.
+# Mistral (or Claude Haiku, with theme_provider = "anthropic" in singfit.toml). API keys are
+# read from the macOS Keychain (services MISTRAL_API_KEY, ANTHROPIC_API_KEY) for this command
+# only; for Claude with no key there, an `ant auth login` sign-in is used.
 themes:
 	k=$$(security find-generic-password -a "$$USER" -s ANTHROPIC_API_KEY -w 2>/dev/null); \
 	if [ -n "$$k" ]; then export ANTHROPIC_API_KEY="$$k"; fi; \
