@@ -158,3 +158,24 @@ def test_mistral_reply_in_parts_is_read_as_its_text(monkeypatch):
 def test_unknown_provider_is_refused():
     with pytest.raises(themes.ThemeError):
         themes.make_theme("Song", [], "openai")
+
+
+def test_missing_claude_credentials_say_how_to_sign_in(monkeypatch):
+    anthropic = pytest.importorskip("anthropic")
+
+    class NoCreds:
+        def __init__(self, *a, **k):
+            self.messages = self
+
+        def create(self, **k):
+            raise TypeError('"Could not resolve authentication method. Expected one of api_key"')
+
+    monkeypatch.setattr(anthropic, "Anthropic", NoCreds)
+    with pytest.raises(themes.NoCredentials, match="ant auth login"):
+        themes._ask_claude([{"role": "user", "content": "q"}], "claude-haiku-5-5")
+
+
+def test_missing_mistral_key_is_no_credentials(monkeypatch):
+    monkeypatch.delenv(themes.KEY_ENV, raising=False)
+    with pytest.raises(themes.NoCredentials):
+        themes._ask_mistral([{"role": "user", "content": "q"}], "m")

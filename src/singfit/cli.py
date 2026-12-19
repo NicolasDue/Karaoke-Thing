@@ -308,6 +308,9 @@ def prepare(
             themes.save_theme(out, got)
             failures = 0
             console.print(f"{label}: theme {got['emoji']}")
+        except themes.NoCredentials as e:
+            err.print(f"[yellow]No themes:[/yellow] {e}")
+            theme = False
         except (SingfitError, OSError) as e:
             err.print(f"[yellow]no theme[/yellow] for {name}: {e}")
             failures += 1

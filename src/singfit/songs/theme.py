@@ -96,6 +96,19 @@ class ThemeError(SingfitError):
     pass
 
 
+class NoCredentials(ThemeError):
+    """No key or sign-in for the provider: asking again for the next song will not help."""
+
+    pass
+
+
+CLAUDE_SIGN_IN = (
+    "sign in with `ant auth login` (Anthropic's CLI: brew install anthropics/tap/ant), or put an "
+    "API key in ANTHROPIC_API_KEY (`make themes` reads it from the Keychain, service "
+    "ANTHROPIC_API_KEY)"
+)
+
+
 def api_key() -> str | None:
     return os.environ.get(KEY_ENV) or None
 
@@ -215,11 +228,12 @@ def _ask_claude(messages: list[dict[str, str]], model: str) -> str:
             messages=messages,
             output_config={"format": {"type": "json_schema", "schema": schema()}},
         )
+    except TypeError as e:  # how the SDK says it found no credentials at all
+        if "authentication" not in str(e).lower():
+            raise
+        raise NoCredentials(f"no Anthropic credentials found: {CLAUDE_SIGN_IN}") from e
     except anthropic.AuthenticationError as e:
-        raise ThemeError(
-            "Claude refused the credentials: sign in with `ant auth login`, or set "
-            "ANTHROPIC_API_KEY"
-        ) from e
+        raise NoCredentials(f"Anthropic refused the credentials: {CLAUDE_SIGN_IN}") from e
     except anthropic.APIStatusError as e:
         raise ThemeError(f"Claude answered {e.status_code}: {e.message}") from e
     except anthropic.APIConnectionError as e:
@@ -237,7 +251,7 @@ def _ask_claude(messages: list[dict[str, str]], model: str) -> str:
 def _ask_mistral(messages: list[dict[str, str]], model: str) -> str:
     key = api_key()
     if key is None:
-        raise ThemeError(f"themes with Mistral need your API key in {KEY_ENV}")
+        raise NoCredentials(f"themes with Mistral need your API key in {KEY_ENV}")
     body = json.dumps(
         {
             "model": model,
@@ -260,6 +274,8 @@ def _ask_mistral(messages: list[dict[str, str]], model: str) -> str:
             data = json.load(reply)
     except urllib.error.HTTPError as e:
         detail = e.read(300).decode("utf-8", "replace").strip()
+        if e.code == 401:
+            raise NoCredentials(f"Mistral refused the key in {KEY_ENV}: {detail}") from e
         raise ThemeError(f"Mistral answered {e.code}: {detail}") from e
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
         raise ThemeError(f"could not reach Mistral: {e}") from e
