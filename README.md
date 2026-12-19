@@ -118,7 +118,7 @@ run on the isolated original voice when the karaoke starts.
 - **Guide**: a synthetic tone plays the melody. Wear headphones, or the microphone hears the
   guide and scores it as you. Set it to 0 to sing unaccompanied.
 - **Any octave**: on by default, so singing an octave below the melody counts as right.
-- **Pitch line** (songs prepared from a recording): the target becomes the original singer's
+- **Pitch line** (on by default, for songs prepared from a recording; the button turns it off): the target becomes the original singer's
   pitch as it moves, slides and bends included, drawn as a line with the notes faint behind it,
   in place of level bars. A note is still judged whole, but against the line: by the middle
   (median) distance between your pitch and the line over the note, in full within a quarter of
@@ -152,9 +152,18 @@ may be there, and each one you add makes the result better:
 | File | What it is | How it is used |
 |---|---|---|
 | `Song.flac` (or `.mp3`, `.m4a`, `.wav`...) | the recording | split into the lead voice and the instrumental; the melody is read from the voice |
-| `Song.txt` | the lyrics, one sung line per line | every word is timed by listening to the voice |
+| `Song.txt` | the lyrics, one sung line per line | every word is timed by listening to the voice. Without lyrics, they are heard in the voice (below) |
 | `Song.lrc` | lyrics with times | per word: used as they are. Per line: the text is first timed without them; if most clearly heard lines are within 2 s of their given times (after moving all times by one amount, for a different release), each line is then looked for near its own time, and a line that is not heard clearly, or is heard more than a second away (usually the next repeat of the same words), is put at its given time. Otherwise the times are ignored |
 | `Song.mid` | the melody as MIDI | with a recording: its phrases replace the heard ones where the two agree. Alone: used as the melody |
+
+**A recording alone is enough.** Given no lyrics, `prepare` hears them in the separated voice
+with Whisper (large-v3-turbo, run on your machine), makes lines of them, and times every word
+by listening to the voice, as it does given lyrics; lines are split where the singer rests.
+Heard lyrics have mistakes (on JamendoLyrics, 79% of the sung words are found and 84% of the words found are right; with the lyrics given, every word is), so the plain lines are also written to
+`songs/generated/Song.heard.txt`: correct them, save the file as `songs/source/Song.txt`, and
+the next `prepare` uses your lyrics. This needs `uv sync --extra ml` and Whisper's weights in
+`~/.cache/singfit/models/whisper-large-v3-turbo`; without them, the song has no lyrics.
+`transcribe = false` in `[songs]` turns it off.
 
 Then, from the project folder:
 

@@ -100,6 +100,9 @@ class SongsConfig:
     # Move notes to the pitch heard in the voice where two unrelated pitch trackers agree it
     # is elsewhere (`songs.retune`). On nine songs it moved 1 to 3% of the sung time.
     retune: bool = True
+    # A song given as a recording only: hear its lyrics in the voice (Whisper), then time each
+    # word as given lyrics are. Needs the `ml` extra and Whisper's weights.
+    transcribe: bool = True
     # MIDI track names, matched case-insensitively (see songs.midi.vocal_name_tier).
     vocal_track_pattern: str = r"voc|voice|vox|melod|sing|voz|chant|lyric"
     choir_track_pattern: str = r"oo+hs|aa+hs|choir"

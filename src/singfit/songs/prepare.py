@@ -1,6 +1,7 @@
 """Make one song ready for karaoke from whatever was given for it (see `library`).
 
-    recording            -> the lead voice and the instrumental; the melody heard in the voice
+    recording            -> the lead voice and the instrumental; the melody heard in the voice;
+                            the lyrics heard in the voice (Whisper), every word timed
     + lyrics (.txt)      -> a time for every word, found in the voice
     + timed lyrics (.lrc)-> per word: used as they are; per line: each line is looked for near
                             its own time, if the times fit where the lines are heard
@@ -21,11 +22,11 @@ import numpy as np
 
 from ..config import Config
 from ..errors import SingfitError
-from .library import Given, made_paths, read_record, timing_of, write_record
+from .library import HEARD_LYRICS_SUFFIX, Given, made_paths, read_record, timing_of, write_record
 from .midi import write_midi
 from .model import Note, ParseOptions
 
-RECORD_VERSION = 7  # raise when prepare changes in a way that old results should be redone
+RECORD_VERSION = 8  # raise when prepare changes in a way that old results should be redone
 # A MIDI track with no name can only be the vocal if it is a tune of some length.
 MIN_TRACK_NOTES = 30
 MIN_TRACK_CLASSES = 5
@@ -150,6 +151,30 @@ def _time_lyrics(given: Given, vocals: Path, out: Path) -> tuple[list | None, st
     return words, done
 
 
+def _transcribe_lyrics(vocals: Path, out: Path, text_out: Path) -> tuple[list | None, str]:
+    """Lyrics heard in the voice, for a song given without them: Whisper's words made into
+    lines, each word then timed by forced alignment as given lyrics are, the lines split where
+    the singer rests. Writes the timed lyrics, and the plain lines (`text_out`) to correct and
+    give back as the song's lyrics. Returns the timed words (None when none were heard) and
+    what was done."""
+    from ..audio.io import load_audio
+    from ..karaoke import transcribe
+    from ..karaoke.align import align_words, settle_on_hints, to_lrc
+    from .repeats import place_repeats, retime_repeats
+
+    voice = load_audio(vocals, 16000)
+    lines, starts = transcribe.heard_lines(transcribe.hear(voice), _heard_in(vocals))
+    if not lines:
+        return None, "no words heard in the voice"
+    words = settle_on_hints(align_words(voice, 16000, lines, starts), starts)
+    words = transcribe.split_at_rests(words)
+    words, _ = retime_repeats(words)
+    words, _ = place_repeats(words)
+    out.write_text(to_lrc(words), encoding="utf-8")
+    text_out.write_text("\n".join(" ".join(w.text for w in ws) for ws in words) + "\n", "utf-8")
+    return words, "heard in the voice (Whisper, no lyrics given), every word timed in the voice"
+
+
 HEARD_DB = 25.0  # the voice counts as heard within this of its loud level
 
 
@@ -227,10 +252,31 @@ def prepare_song(given: Given, generated: Path, config: Config) -> Outcome:
             f"lead singer not told apart for {got.lead_filled_s:.0f} s; all voices used there"
         )
 
+    from ..karaoke import transcribe
+
+    heard_text = generated / f"{given.name}{HEARD_LYRICS_SUFFIX}"
+    words, done = None, ""
     if given.words or given.timed:
         words, done = _time_lyrics(given, made.vocals, made.lyrics)
+    elif config.songs.transcribe and transcribe.available():
+        words, done = _transcribe_lyrics(made.vocals, made.lyrics, heard_text)
+        if words is not None:
+            record["made"].append(heard_text.name)
+            out.remarks.append(
+                f"lyrics heard in the recording, no lyrics given: they may have mistakes; "
+                f"correct {heard_text.name} and put it in the source folder as {given.name}.txt"
+            )
+    elif config.songs.transcribe:
+        out.remarks.append(
+            "no lyrics given, and Whisper is not installed to hear them "
+            "(`uv sync --extra ml` and its weights)"
+        )
+    if heard_text.is_file() and heard_text.name not in record["made"]:
+        heard_text.unlink()  # from before lyrics were given
+    if words is not None or given.words or given.timed:
         record["lyrics"] = done
-        record["made"].append(made.lyrics.name)
+        if made.lyrics.is_file():
+            record["made"].append(made.lyrics.name)
         if words is not None:
             out.lines = len(words)
             unsure = sum(line_confidence(line) < UNSURE_SCORE for line in words)
@@ -251,7 +297,7 @@ def prepare_song(given: Given, generated: Path, config: Config) -> Outcome:
             if added:
                 write_midi(made.melody, [("Vocals", filled)])
                 record["melody"] += f"; {added} notes filled in from other repeats of their line"
-        if "not used" in done:
+        if given.timed and "not used" in done:
             out.remarks.append(f"the line times of {given.timed.name} did not fit; not used")
     elif made.lyrics.is_file():
         made.lyrics.unlink()  # from lyrics that are no longer given
@@ -284,4 +330,19 @@ def prepare_song(given: Given, generated: Path, config: Config) -> Outcome:
     out.notes = len(read_melody(made.melody))
     record["remarks"] = out.remarks
     write_record(made.record, record)
+    _warm_karaoke(made.melody, made.vocals, config)
     return out
+
+
+def _warm_karaoke(melody: Path, vocals: Path, config: Config) -> None:
+    """Work out now what the karaoke measures the singer against in the original voice (its
+    pitch line, syllables and loudness, 20-45 s a song), so the karaoke opens at once: it is
+    cached under the notes the karaoke will load."""
+    from ..karaoke.heard import original_targets
+    from .loader import load_song
+
+    try:
+        original_targets(vocals, load_song(melody, ParseOptions(config=config.songs)).notes)
+    except SingfitError:
+        pass  # the karaoke reports it, and works it out there
+

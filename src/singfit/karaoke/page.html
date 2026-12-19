@@ -232,7 +232,7 @@ let song, notes, lines, shift = 0, lo = 48, hi = 72;
 let ctx = null, analyser = null, buf = null, guide = null, levelAnalyser = null, levelBuf = null, lastDyn = 0;
 let playing = false, startedAt = 0, offset = 0, anyOctave = true;
 let trail = [], recent = [], lastFrame = 0;
-let curveMode = localStorage.getItem("singfit.curve") === "1";
+let curveMode = localStorage.getItem("singfit.curve") !== "0"; // the pitch line unless turned off
 // loud: your level over time, [{t, db}]; loudEma: the smoothed level; loudSum / loudN: how far
 // your level sits from the singer's line on average, which is taken out before drawing (the
 // microphone's gain); levelPts: the singer's line, [time, dB against their usual level].

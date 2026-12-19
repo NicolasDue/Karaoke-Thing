@@ -331,6 +331,14 @@ def karaoke(
     """Sing along in the browser: melody, lyrics and your live pitch from the microphone."""
     import webbrowser
 
+    from rich.progress import (
+        BarColumn,
+        MofNCompleteColumn,
+        Progress,
+        TextColumn,
+        TimeRemainingColumn,
+    )
+
     from .karaoke.delay import DEFAULT_STORE
     from .karaoke.heard import original_targets
     from .karaoke.history import DEFAULT_STORE as SCORES
@@ -343,20 +351,36 @@ def karaoke(
         prof = VoiceProfile.load(profile_path) if profile_path else None
         payloads = []
         audio_files: list[Path] = []
-        for path in discover_songs(songs):
-            try:
-                song = load_song(path, ParseOptions(config=cfg.songs, track=track))
-            except SongParseError as e:
-                err.print(f"[yellow]Skipped[/yellow] {e}")
-                continue
-            voice = vocals_for(path)
-            heard = original_targets(voice, song.notes) if voice is not None else {}
-            data = song_payload(song, profile=prof, config=cfg, **heard)
-            backing = instrumental_for(path)
-            if backing is not None:
-                data["audio"] = f"/audio/{len(audio_files)}"
-                audio_files.append(backing)
-            payloads.append(data)
+        paths = discover_songs(songs)
+        with Progress(
+            TextColumn("Loading songs"),
+            BarColumn(),
+            MofNCompleteColumn(),
+            TimeRemainingColumn(),
+            TextColumn("[dim]{task.description}"),
+            console=err,
+            transient=True,
+        ) as bar:
+            task = bar.add_task("", total=len(paths))
+            for path in paths:
+                bar.update(task, description=path.stem)
+                try:
+                    song = load_song(path, ParseOptions(config=cfg.songs, track=track))
+                except SongParseError as e:
+                    bar.console.print(f"[yellow]Skipped[/yellow] {e}")
+                    bar.advance(task)
+                    continue
+                voice = vocals_for(path)
+                # The original voice's pitch line, syllables and loudness: cached, so slow
+                # only the first time after a song is prepared.
+                heard = original_targets(voice, song.notes) if voice is not None else {}
+                data = song_payload(song, profile=prof, config=cfg, **heard)
+                backing = instrumental_for(path)
+                if backing is not None:
+                    data["audio"] = f"/audio/{len(audio_files)}"
+                    audio_files.append(backing)
+                payloads.append(data)
+                bar.advance(task)
         if not payloads:
             raise SingfitError("no song could be loaded")
         payloads.sort(key=lambda p: (not p.get("audio"), not p["lines"], p["title"].lower()))

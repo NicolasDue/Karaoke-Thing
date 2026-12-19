@@ -1,0 +1,41 @@
+song,language,lyrics,recall,precision,aae_s,within_0.3s
+Avercage_-_Embers,English,given lyrics,1.0,1.0,0.402,0.783
+Avercage_-_Embers,English,transcribed,0.392,0.433,1.839,0.473
+Color_Out_-_Falling_Star,English,given lyrics,1.0,1.0,0.312,0.929
+Color_Out_-_Falling_Star,English,transcribed,0.911,0.861,0.775,0.691
+Cortez_-_Feel__Stripped_,English,given lyrics,1.0,1.0,0.226,0.913
+Cortez_-_Feel__Stripped_,English,transcribed,0.882,0.954,0.95,0.617
+Explosive_Ear_Candy_-_Like_The_Sun,English,given lyrics,1.0,1.0,0.04,1.0
+Explosive_Ear_Candy_-_Like_The_Sun,English,transcribed,0.958,0.958,1.231,0.886
+HILA_-_Give_Me_the_Same,English,given lyrics,1.0,1.0,0.081,0.953
+HILA_-_Give_Me_the_Same,English,transcribed,0.826,0.947,0.383,0.793
+JASON_MILLER_-_CROWD_PLEASER,English,given lyrics,1.0,1.0,0.038,1.0
+JASON_MILLER_-_CROWD_PLEASER,English,transcribed,0.825,0.879,0.149,0.847
+Kinematic_-_Peyote,English,given lyrics,1.0,1.0,0.077,0.952
+Kinematic_-_Peyote,English,transcribed,0.83,0.853,0.454,0.615
+LUNABLIND_-_Vision__Radio_Edit_,English,given lyrics,1.0,1.0,1.199,0.764
+LUNABLIND_-_Vision__Radio_Edit_,English,transcribed,0.906,0.873,1.054,0.559
+Lower_Loveday_-_Is_It_Right_,English,given lyrics,1.0,1.0,0.813,0.788
+Lower_Loveday_-_Is_It_Right_,English,transcribed,0.906,0.91,0.912,0.63
+Moon_I_Mean_-_Wrong_Concept,English,given lyrics,1.0,1.0,0.153,0.956
+Moon_I_Mean_-_Wrong_Concept,English,transcribed,0.768,0.746,0.52,0.732
+Pure_Mids_-_The_Leader,English,given lyrics,1.0,1.0,0.59,0.772
+Pure_Mids_-_The_Leader,English,transcribed,0.719,0.804,4.255,0.707
+Quentin_Hannappe_-_Keep_On,English,given lyrics,1.0,1.0,0.037,1.0
+Quentin_Hannappe_-_Keep_On,English,transcribed,0.874,0.869,1.818,0.431
+Ridgway_-_Fire_Inside,English,given lyrics,1.0,1.0,1.406,0.819
+Ridgway_-_Fire_Inside,English,transcribed,0.678,0.851,2.77,0.524
+Rxbyn_-_Bad_Side,English,given lyrics,1.0,1.0,1.064,0.764
+Rxbyn_-_Bad_Side,English,transcribed,0.827,0.894,0.523,0.728
+10._Disparan_-_criatura,Spanish,given lyrics,1.0,1.0,0.056,0.99
+10._Disparan_-_criatura,Spanish,transcribed,0.897,0.897,0.948,0.69
+Baila_-_Alfonso_Lugo,Spanish,given lyrics,1.0,1.0,0.345,0.982
+Baila_-_Alfonso_Lugo,Spanish,transcribed,0.699,0.831,0.982,0.832
+Besando_Sapos_-_Dream_Tabu,Spanish,given lyrics,1.0,1.0,0.1,0.982
+Besando_Sapos_-_Dream_Tabu,Spanish,transcribed,0.811,0.819,0.347,0.908
+CLUB_DESTINO__-_Pensando_en_ti_-_CLUB_DESTINO,Spanish,given lyrics,1.0,1.0,0.167,0.956
+CLUB_DESTINO__-_Pensando_en_ti_-_CLUB_DESTINO,Spanish,transcribed,0.505,0.454,1.388,0.728
+Caralibro_-_Vagos_Permanentes,Spanish,given lyrics,1.0,1.0,6.687,0.825
+Caralibro_-_Vagos_Permanentes,Spanish,transcribed,0.564,0.788,0.116,0.924
+Diosa_de_la_noche_-_Brunela_Crochenci,Spanish,given lyrics,1.0,1.0,0.599,0.91
+Diosa_de_la_noche_-_Brunela_Crochenci,Spanish,transcribed,0.806,0.905,0.055,0.981

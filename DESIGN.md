@@ -1009,6 +1009,24 @@ at confidence 0.2 or more, and pairs that agree within 0.5 s, moved three: two c
 the flagged line; it is kept for that. A line that has no repeat ("And I don't", squeezed on
 "just blown away" with 14 s of silence after it) is not helped.
 
+**A recording alone: lyrics heard in the voice.** Given no lyrics, `prepare` has Whisper
+(large-v3-turbo) hear them in the separated voice, makes lines of its words (a sentence end,
+a pause of 0.5 s, 12 words at most; words with no voice under them dropped), times them word by
+word with forced alignment as given lyrics are (Whisper's line starts as hints), and splits
+lines where the singer rests 0.6 s or more. Whisper's chunked decoding loops on music (2806 of
+8122 words on JamendoLyrics were in 26 runs of one repeated word or phrase); its sequential
+long-form decoding, with temperature fallback on repetitive or unlikely windows and no
+conditioning on the window before, does not. On the 20 JamendoLyrics songs
+(`bench/transcribed.py`):
+
+| lyrics | words found | words right | start error (mean, median) | within 0.3 s |
+|---|---|---|---|---|
+| given | 100% | 100% | 0.68 s, 0.04 s | 90% |
+| heard, chunked decoding | 81% | 57% | 1.51 s, 0.07 s | 71% |
+| heard, long-form decoding | 79% | 84% | 0.90 s, 0.07 s | 73% |
+
+The heard lines are also written as `Song.heard.txt`, to correct and give back as lyrics.
+
 ### 24.5 Soft notes: a learned note filter
 
 After the instrument gates, a note may still not be the lead singing words: a breath, an

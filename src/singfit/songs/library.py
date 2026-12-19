@@ -27,6 +27,7 @@ MELODY_EXTENSIONS = (".mid", ".midi")
 INSTRUMENTAL_SUFFIX = ".instrumental.m4a"
 VOCALS_SUFFIX = ".vocals.m4a"  # kept for aligning lyrics; the karaoke does not play it
 VOICES_SUFFIX = ".voices.m4a"  # every voice, backing ones included; not played either
+HEARD_LYRICS_SUFFIX = ".heard.txt"  # lyrics heard in the voice, when none were given; to correct
 LEAD_SUFFIX = ".lead.m4a"  # the lead model's own output, before `fill_lead`; not played
 RECORD_SUFFIX = ".json"  # what each generated song was made from, and how
 WORD_TAG = re.compile(r"<\d+:\d+(?:\.\d+)?>")
