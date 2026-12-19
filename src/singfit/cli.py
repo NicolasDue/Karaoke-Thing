@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import sys
 from pathlib import Path
@@ -317,7 +318,13 @@ def karaoke(
     track: Annotated[
         str | None, typer.Option(help="MIDI only: melody track index or name.")
     ] = None,
-    port: Annotated[int, typer.Option(help="Port to serve on (0 picks a free one).")] = 0,
+    port: Annotated[
+        int,
+        typer.Option(
+            help="Port to serve on. Fixed by default so the browser remembers the microphone "
+            "permission; 0 picks a free one."
+        ),
+    ] = 8765,
     no_open: Annotated[bool, typer.Option("--no-open", help="Do not open the browser.")] = False,
     config: ConfigOpt = None,
 ) -> None:
@@ -353,9 +360,17 @@ def karaoke(
         if not payloads:
             raise SingfitError("no song could be loaded")
         payloads.sort(key=lambda p: (not p.get("audio"), not p["lines"], p["title"].lower()))
-        server = make_server(
-            build_page(payloads), port, audio_files, DEFAULT_STORE, SCORES, FLAGS_STORE
-        )
+        try:
+            server = make_server(
+                build_page(payloads), port, audio_files, DEFAULT_STORE, SCORES, FLAGS_STORE
+            )
+        except OSError as e:
+            if e.errno != errno.EADDRINUSE:
+                raise
+            raise SingfitError(
+                f"port {port} is in use (is karaoke already running?). Stop the other one, "
+                "or pick another port with --port (the browser will ask for the microphone again)."
+            ) from e
     except (SingfitError, OSError) as e:
         _fail(e)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
