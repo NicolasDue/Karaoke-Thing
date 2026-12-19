@@ -39,6 +39,8 @@
   #songList li.active { background: var(--line); }
   #songList li.current { color: var(--accent); }
   #songList .tag, #songList .empty { color: var(--dim); font-size: 12px; }
+  #songList .best { float: right; margin-left: 12px; color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+  #songList .sym { display: inline-block; width: 1.6em; text-align: center; margin-right: 4px; }
   #songList .lyric { display: block; color: var(--dim); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #songList mark { background: none; color: var(--text); font-weight: 600; }
   .hud { margin-left: auto; display: flex; gap: 22px; align-items: center; }
@@ -56,8 +58,31 @@
   #lyrics { text-align: center; padding: 10px 16px 4px; min-height: 92px; }
   #lineNow { font-size: 30px; font-weight: 600; min-height: 42px; color: var(--dim); }
   #lineNow .sung { color: var(--text); }
+  #lineNow span { display: inline-block; white-space: pre; transition: transform 140ms ease-out, text-shadow 300ms; }
+  body.fx #lineNow .now { transform: translateY(-3px) scale(1.07); text-shadow: 0 0 18px var(--accent); }
   #lineNext { font-size: 18px; color: var(--dim); opacity: 0.75; min-height: 26px; }
-  footer { display: flex; gap: 14px; align-items: center; padding: 10px 16px 14px; flex-wrap: wrap; }
+  footer { padding: 4px 16px 14px; }
+  .bar { display: flex; gap: 12px; align-items: center; }
+  .controls { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  /* Options: what is set once and left alone, out of the way of what is used while singing. */
+  #more { position: relative; margin-left: auto; }
+  #morePanel {
+    position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 20; width: min(400px, 92vw);
+    display: grid; gap: 8px; padding: 12px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+  .opt { display: grid; grid-template-columns: 138px 1fr; gap: 12px; align-items: center; }
+  .opt:has(> button[hidden]) { display: none; }
+  .opt button { width: 100%; background: var(--bg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .opt span { color: var(--dim); font-size: 12px; line-height: 1.3; }
+  #delayGroup { flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--line); }
+  #delayGroup button { background: var(--bg); }
+  #delayWhy { flex-basis: 100%; }
+  #keys kbd { justify-self: start; }
+  #keys { margin: 2px 0 0; padding-top: 10px; border-top: 1px solid var(--line); color: var(--dim); font-size: 12px;
+    display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 5px 8px; align-items: center; }
+  kbd { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; white-space: nowrap; }
   button {
     background: var(--panel); color: var(--text); border: 1px solid var(--line);
     border-radius: 8px; padding: 8px 14px; font: inherit; cursor: pointer;
@@ -109,8 +134,16 @@
   #voice { width: 90px; accent-color: var(--accent); }
   /* The music's MilkDrop visualizer, behind everything and barely there. In cat mode its
      colours are turned over, so its dark ground becomes the cream paper. */
-  #viz { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; opacity: 0.07; pointer-events: none; }
-  body.cat #viz, body.light #viz { filter: invert(1) hue-rotate(180deg); opacity: 0.09; }
+  #viz { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none;
+    opacity: calc(0.07 * (1 + 1.6 * var(--heat, 0) + 0.6 * var(--kick, 0))); }   /* it comes forward while you sing well, and with each beat */
+  body.cat #viz, body.light #viz { filter: invert(1) hue-rotate(180deg); opacity: calc(0.09 * (1 + 1.6 * var(--heat, 0) + 0.6 * var(--kick, 0))); }
+  /* The edges of the page glow in the song's accent colour: a little with the heat, a flash on each beat. */
+  #glow { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0; box-shadow: inset 0 0 170px 10px var(--accent); }
+  /* A new best: the song's symbol rains over the results. */
+  #cheer { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 6; }
+  #cheer i { position: absolute; top: -48px; font-style: normal; animation: fall linear forwards; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(var(--turn)); opacity: 0.2; } }
+  @media (prefers-reduced-motion: reduce) { #cheer { display: none; } }
   #msg { padding: 0 16px 8px; color: var(--near); font-size: 13px; min-height: 20px; }
 </style>
 </head>
@@ -134,6 +167,7 @@
   </div>
 </header>
 <canvas id="viz" aria-hidden="true"></canvas>
+<div id="glow" aria-hidden="true"></div>
 <main><canvas id="roll"></canvas></main>
 <div id="lyrics"><div id="lineNow"></div><div id="lineNext"></div></div>
 <div id="msg"></div>
@@ -176,11 +210,14 @@
   </div>
 </div>
 <footer>
+  <div class="bar">
+    <span id="time">0:00 / 0:00</span>
+    <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position">
+  </div>
+  <div class="controls">
   <button class="primary" id="play">Start</button>
   <button id="restart">Restart</button>
   <button id="flag" title="Mark this moment as wrong (lyrics, notes or timing), so its processing can be checked. Key: F">Flag</button>
-  <span id="time">0:00 / 0:00</span>
-  <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position">
   <div class="group"><span class="lbl">Key</span>
     <button id="keyDown" aria-label="Lower the key by a semitone">−</button>
     <span id="keyVal">0</span>
@@ -189,20 +226,32 @@
   </div>
   <div class="group" id="musicGroup" hidden><label for="music">Music</label><input type="range" id="music" min="0" max="100" value="70"></div>
   <div class="group"><label for="vol">Guide</label><input type="range" id="vol" min="0" max="100" value="25"></div>
-  <div class="group" title="How long your voice takes to reach the page (microphone and headphone delay). Timing is judged after taking this off."><span class="lbl">Mic delay</span>
-    <button id="delayDown" aria-label="Less microphone delay">−</button>
-    <span id="delayVal">0 ms</span>
-    <button id="delayUp" aria-label="More microphone delay">+</button>
-    <button id="recalibrate" title="Measure the delay again by sounding along with a click">Calibrate</button>
-    <button id="delayFit" hidden title="Set the delay so that your average timing so far counts as exactly on time">Use my average</button>
-    <span id="delayWhy" class="lbl"></span>
-  </div>
   <div class="group" id="replayGroup" hidden><span class="lbl">Replay ·</span><label for="voice">Your voice</label><input type="range" id="voice" min="0" max="150" value="100"><button id="replayEnd">Back to results</button></div>
-  <button id="curveBtn" aria-pressed="false" hidden title="Follow the singer's own pitch line, with its slides and bends, in place of level notes: your pitch is scored by how close you stay to the line">Pitch line</button>
-  <button id="vizBtn" aria-pressed="false" title="A faint MilkDrop visualizer of the music behind the notes">Visualizer</button>
-  <button id="themeBtn" aria-pressed="false" title="This song's own colours and emoji (chosen when it was prepared with --theme)">Song theme</button>
-  <button id="catBtn" aria-pressed="false" title="The colours of a cat, and a cat at the tip of your voice">Cat mode</button>
-  <button id="octave" class="on" aria-pressed="true" title="Count a note as right in any octave">Any octave</button>
+  <button id="delayFit" hidden title="You are singing a steady bit early or late, which is usually the microphone and headphones, not you. This sets the mic delay so that your average timing so far counts as exactly on time.">Fix mic delay</button>
+  <div id="more">
+    <button id="moreBtn" aria-expanded="false" aria-controls="morePanel" title="How your singing is judged, how the page looks, and the keys">Options</button>
+    <div id="morePanel" hidden>
+      <div class="opt"><button id="curveBtn" aria-pressed="false" hidden title="Follow the singer's own pitch line, with its slides and bends, in place of level notes: your pitch is scored by how close you stay to the line">Pitch line</button><span>Follow the singer's slides and bends, not level notes</span></div>
+      <div class="opt"><button id="octave" class="on" aria-pressed="true" title="Count a note as right in any octave">Any octave</button><span>A note counts in whichever octave you sing it</span></div>
+      <div class="opt"><button id="themeBtn" aria-pressed="false" title="This song's own colours and symbol (chosen when it was prepared with --theme)">Song theme</button><span>This song's own colours and symbol</span></div>
+      <div class="opt"><button id="vizBtn" aria-pressed="false" title="A faint MilkDrop visualizer of the music behind the notes">Visualizer</button><span>The music, moving faintly behind the notes</span></div>
+      <div class="opt"><button id="fxBtn" aria-pressed="false" title="The page answers how you sing and the music: sparks fly from your voice while you are on pitch, a ring opens from each note you land, the visualizer comes forward and your symbol grows as you keep it up, the edges flash with the beat, each line's pitch score pops up as the line ends, and a new best is celebrated">Effects</button><span>Sparks, rings, beat flashes and line scores as you sing</span></div>
+      <div class="opt"><button id="catBtn" aria-pressed="false" title="The colours of a cat, and a cat at the tip of your voice">Cat mode</button><span>A cat's colours, and a cat riding your voice</span></div>
+      <div class="group" id="delayGroup" title="How long your voice takes to reach the page (microphone and headphone delay). Timing is judged after taking this off."><span class="lbl">Mic delay</span>
+        <button id="delayDown" aria-label="Less microphone delay">−</button>
+        <span id="delayVal">0 ms</span>
+        <button id="delayUp" aria-label="More microphone delay">+</button>
+        <button id="recalibrate" title="Measure the delay again by sounding along with a click">Calibrate</button>
+        <span id="delayWhy" class="lbl"></span>
+      </div>
+      <div id="keys">
+        <kbd>Space</kbd><span>play or pause</span><kbd>← →</kbd><span>back or on 5 s</span>
+        <kbd>↑ ↓</kbd><span>key up or down</span><kbd>F</kbd><span>flag this moment</span>
+        <kbd>/</kbd><span>search songs</span><kbd>Esc</kbd><span>close</span>
+      </div>
+    </div>
+  </div>
+  </div>
 </footer>
 <script src="/vendor/butterchurn.min.js"></script>
 <script src="/vendor/butterchurnPresets.min.js"></script>
@@ -271,6 +320,91 @@ let song, notes, lines, shift = 0, lo = 48, hi = 72;
 let ctx = null, analyser = null, buf = null, guide = null, levelAnalyser = null, levelBuf = null, lastDyn = 0;
 let playing = false, startedAt = 0, offset = 0, anyOctave = true;
 let trail = [], recent = [], lastFrame = 0;
+/* ---------- the page answers how you sing ----------
+   heat: how well you have been holding the pitch lately, 0 to 1, rising over a few seconds on
+   pitch and falling a little slower off it. Everything it drives moves with it, without steps:
+   the visualizer comes forward, your symbol and its halo grow, more sparks fly. */
+const HEAT_UP_S = 2.5, HEAT_DOWN_S = 4;
+let fxOn = localStorage.getItem("singfit.fx") !== "0";
+let FX = fxOn ? 1 : 0;   // how much of every effect: each one is multiplied by it
+let holdS = 0, heldNote = null, shownShake = "";
+let heat = 0, shownHeat = -1, sparks = [], sparkDue = 0, pops = [], poppedLine = -1, lineEnds = [], lineNotes = [], micNode = null;
+let rings = [], kick = 0, kickAvg = 0, kickAt = 0, shownGlow = -1, beatIn = null, beatAn = null, beatBins = null, sections = [], sectionK = 0;
+// Each song's sparks have its own manner, from the mood its theme gave the visualizer: a fast
+// song scatters them wide and they die young, a slow one lets them drift and linger; in a
+// bright song they rise like embers, in a dark one they fall like ash; a colourful song
+// tints some of them around its hue.
+const sparkMood = () => vizWant() || { motion: 0.5, brightness: 0.5, colour: 0, hue: 0 };
+const closeness = d => Math.max(0, Math.min(1, (PITCH_ZERO_ST - Math.abs(d)) / (PITCH_ZERO_ST - PITCH_FULL_ST)));
+function mix(a, b, k) {   // between two "#rrggbb" colours
+  const n = i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k);
+  return /^#[0-9a-f]{6}$/i.test(a) && /^#[0-9a-f]{6}$/i.test(b) ? `rgb(${n(1)},${n(3)},${n(5)})` : k < 0.5 ? a : b;
+}
+const scoreColour = v => v < 0.5 ? mix(COL.off, COL.near, v / 0.5) : mix(COL.near, COL.hit, (v - 0.5) / 0.5);
+function warm(dt, target, shown, diff) {
+  const on = fxOn && playing && !replay;
+  if (on && target) { const c = shown != null ? closeness(diff) : 0; heat += (c - heat) * Math.min(1, dt / (c > heat ? HEAT_UP_S : HEAT_DOWN_S)); }
+  else if (!on) heat += (0 - heat) * Math.min(1, dt / 1.5);   // between notes it holds
+  // A note held on pitch charges: holdS counts the seconds, weighed by how close, and empties when you leave it.
+  if (on && target && target === heldNote && shown != null && closeness(diff) > 0) holdS += dt * closeness(diff);
+  else holdS *= Math.exp(-dt / 0.12);
+  heldNote = target;
+  if (Math.abs(heat * FX - shownHeat) > 0.005) { shownHeat = heat * FX; $("viz").style.setProperty("--heat", shownHeat.toFixed(3)); }
+  // The beat: a jump of the music's low end over its own recent level sets kick to 1, and it dies away in a fifth of a second.
+  kick *= Math.exp(-dt / 0.18);
+  if (fxOn && playing && beatAn) {
+    beatAn.getByteFrequencyData(beatBins);
+    let e = 0; for (let i = 1; i <= 8; i++) e += beatBins[i];
+    e /= 8 * 255;
+    const ms = performance.now();
+    if (e > 0.3 && e > 1.25 * kickAvg && ms - kickAt > 200) { kick = 1; kickAt = ms; }
+    kickAvg += (e - kickAvg) * Math.min(1, dt / 0.6);
+  }
+  const glow = Math.min(0.85, FX * (0.1 * heat + 0.16 * kick));
+  if (Math.abs(glow - shownGlow) > 0.004) {
+    shownGlow = glow; $("glow").style.opacity = glow.toFixed(3); $("viz").style.setProperty("--kick", (kick * FX).toFixed(3));
+  }
+  // The notes jolt with the beat while you are hot: nothing below the middle setting, more above it.
+  const jolt = kick * heat * Math.max(0, FX - 0.6) * 5;
+  const shake = jolt > 0.3 ? `translate(${(jolt * (Math.random() - 0.5)).toFixed(1)}px, ${(jolt * (Math.random() - 0.5)).toFixed(1)}px)` : "";
+  if (shake !== shownShake) { shownShake = shake; $("roll").style.transform = shake; }
+}
+// A note you sang, as it ends: a ring opens from it, as large and as clear as its credit.
+function ringNotes(t, curved) {
+  if (!fxOn) return;
+  for (const n of notes) {
+    if (n.t + n.d > t) break;
+    if (n.rung || n.sung < 0.05 || t - (n.t + n.d) > 0.5) continue;
+    n.rung = true;
+    const line = curved ? lineArgs() : null, v = line ? lineCredit(n, line.cv, line.shift, line.fold).credit : noteCredit(n);
+    if (v > 0.05) rings.push({ t: n.t + n.d, m: n.r + shift, v, born: performance.now() });
+  }
+}
+// A long silence in the lyrics is a new part of the song: the visualizer changes with it.
+function changeWithSections(t) {
+  let k = 0;
+  while (k < sections.length && sections[k] <= t) k++;
+  if (k === sectionK + 1 && viz && vizOn && fxOn) nextPreset(1.5);
+  sectionK = k;
+}
+// As a lyric line ends, its pitch score (the same credit the total uses, over its notes) pops up.
+function popLines(t) {
+  let k = -1;
+  while (k + 1 < lineEnds.length && lineEnds[k + 1] + 0.3 < t) k++;
+  if (k === poppedLine + 1 && k >= 0 && fxOn) {
+    const v = shareOf(lineNotes[k], curveMode ? lineArgs() : null, 0.3);
+    if (v != null && lineNotes[k].reduce((a, n) => a + n.ut, 0) > 0.2) {   // a line you did not sing says nothing
+      pops.push({ v, born: performance.now() });
+      const px = 44 + (W - 44) * HEAD - 34, ms = performance.now();   // a burst behind the number, as many sparks as the line earned
+      for (let i = Math.round(70 * v * v * FX); i > 0; i--) {
+        const a = 2 * Math.PI * Math.random(), sp = 60 + 220 * Math.random();
+        sparks.push({ x: px, y: 40, vx: sp * Math.cos(a), vy: sp * Math.sin(a), fall: 160, born: ms, life: 500 + 800 * Math.random(),
+          r: 1.5 + 2 * Math.random(), c: scoreColour(v), glyph: null });
+      }
+    }
+  }
+  poppedLine = k;
+}
 let curveMode = localStorage.getItem("singfit.curve") !== "0"; // the pitch line unless turned off
 // loud: your level over time, [{t, db}]; loudEma: the smoothed level; loudSum / loudN: how far
 // your level sits from the singer's line on average, which is taken out before drawing (the
@@ -537,6 +671,7 @@ function loadSong(i) {
   stop(); endReplay(); $("done").hidden = true; take = null; takeBuf = null; finished = null;
   song = DATA.songs[i];
   shownTheme = song.theme || null; setColours(); showTheme();
+  document.title = shownTitle(song.title) + " · singfit";
   if (viz) nextPreset(2);   // each song its own look
   // r: the pitch the original singer sings on the note (the written note, moved by their own
   // tuning); vs: the share of the note in which their pitch can be heard at all. Both come from
@@ -552,6 +687,10 @@ function loadSong(i) {
   } else levelPts = [];
   $("curveBtn").hidden = !song.curve;
   lines = song.lines; showAt = lineTimes(lines); shownLine = -2;
+  lineNotes = lines.map((l, k) => notes.filter(n => n.t >= l[0][0] - 0.05 && (k + 1 >= lines.length || n.t < lines[k + 1][0][0] - 0.05)));
+  lineEnds = lineNotes.map((ns, k) => ns.length ? ns[ns.length - 1].t + ns[ns.length - 1].d : lines[k][0][0]);
+  poppedLine = -1; pops = []; sparks = []; rings = [];
+  sections = lines.filter((l, k) => k > 0 && l[0][0] - lines[k - 1][lines[k - 1].length - 1][0] >= 7).map(l => l[0][0] - 1);
   phrases = splitPhrases(song.onsets && song.onsets.length ? song.onsets : notes.map(n => n.t));
   otherSounds(phrases, song.others);
   musicBuf = null; loadToken++;
@@ -587,7 +726,7 @@ function setShift(v, quiet) {
 }
 function resetScore() {
   if (replay) return;
-  for (const n of notes) { n.hits = []; n.sung = 0; n.off = []; n.ut = 0; n.credit = null; n.pw = 0; n.vt = 0; n.lf = []; n.lc = null; }
+  for (const n of notes) { n.hits = []; n.sung = 0; n.off = []; n.ut = 0; n.credit = null; n.pw = 0; n.vt = 0; n.lf = []; n.lc = null; n.rung = false; }
   loud = []; loudEma = null; loudSum = 0; loudN = 0;
   trail = []; $("score").textContent = "–"; $("dyn").textContent = "–";
   for (const p of phrases) p.on = null;
@@ -619,7 +758,7 @@ async function ensureAudio() {
       { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     ctx = new AudioContext();
     analyser = ctx.createAnalyser(); analyser.fftSize = 8192;
-    const mic = ctx.createMediaStreamSource(stream); mic.connect(analyser);
+    const mic = ctx.createMediaStreamSource(stream); mic.connect(analyser); micNode = mic;
     const highpass = new BiquadFilterNode(ctx, { type: "highpass", frequency: 38, Q: 20 * Math.log10(0.5) });
     const shelf = new BiquadFilterNode(ctx, { type: "highshelf", frequency: 1500, gain: 4 });
     levelAnalyser = new AnalyserNode(ctx, { fftSize: 4096 });
@@ -700,7 +839,7 @@ async function play() {
   if (musicBuf && offset < musicBuf.duration) {
     musicGain = ctx.createGain(); musicGain.gain.value = $("music").value / 100; musicGain.connect(ctx.destination);
     musicSrc = ctx.createBufferSource(); musicSrc.buffer = musicBuf; musicSrc.connect(musicGain);
-    if (vizIn) musicSrc.connect(vizIn);   // before the volume, so the music slider does not dim it
+    if (beatIn) musicSrc.connect(beatIn);   // before the volume, so the music slider does not dim it
     musicSrc.start(0, offset);
   }
   $("play").textContent = "Pause";
@@ -716,6 +855,7 @@ function stop() {
 function seek(t) {
   const was = playing; stop(); offset = Math.max(0, Math.min(duration(), t));
   if (!replay) { trail = trail.filter(p => p.t < offset); loud = loud.filter(p => p.t < offset); }   // what comes after is sung again
+  for (const n of notes) if (n.t >= offset) n.rung = false;
   updateLyrics(offset); updateClock(offset);
   if (was) play();
 }
@@ -765,7 +905,13 @@ function startViz() {
     viz = BC.createVisualizer(ctx, $("viz"), { width: 2, height: 2, pixelRatio: 1 });
     viz.connectAudio(vizIn);
     sizeViz(); nextPreset(0);
-    if (musicSrc) musicSrc.connect(vizIn);
+    beatIn = ctx.createGain(); beatIn.connect(vizIn);   // the music alone, for the beat
+    beatAn = new AnalyserNode(ctx, { fftSize: 1024, smoothingTimeConstant: 0.3 }); beatIn.connect(beatAn);
+    beatBins = new Uint8Array(beatAn.frequencyBinCount);
+    if (musicSrc) musicSrc.connect(beatIn);
+    if (micNode) {   // your voice moves it too (it only listens: nothing of this is played)
+      const voiceIn = ctx.createGain(); voiceIn.gain.value = 2; micNode.connect(voiceIn); voiceIn.connect(vizIn);
+    }
   } catch (e) { viz = null; vizIn = null; console.warn("No visualizer:", e); }
 }
 function sizeViz() {
@@ -854,9 +1000,11 @@ function frame(ts) {
         if (last && ts2 - last[1] < 0.12) last[1] = ts2; else target.hits.push([ts2 - dt, ts2]);
       }
     }
-    judgeTiming(t - micDelay); updateScore();
+    judgeTiming(t - micDelay); updateScore(); popLines(ts2); ringNotes(ts2, curved);
   }
+  warm(dt, target, shown, diff);
   if (playing) {
+    changeWithSections(t);
     updateLyrics(t - outLag); updateClock(t);
     if (t >= duration()) { stop(); offset = duration(); if (replay) { endReplay(); showDone(); } else finish(); }
   }
@@ -865,7 +1013,9 @@ function frame(ts) {
 }
 function updateScore() {
   const share = pitchShare(curveMode ? lineArgs() : null);
-  $("score").textContent = share == null ? "–" : Math.round(100 * share) + "%";
+  const was = parseInt($("score").textContent), is = share == null ? null : Math.round(100 * share);
+  $("score").textContent = is == null ? "–" : is + "%";
+  if (FX && is > was) $("score").animate([{ transform: "scale(1.3)", color: COL.hit }, { transform: "none" }], { duration: 350 });   // it went up
   if (performance.now() - lastDyn > 500) {
     lastDyn = performance.now();
     const d = dynamicsScore();
@@ -955,20 +1105,21 @@ function lineCredit(n, cv, shift, fold) {
 }
 // `line`: null to score note by note; { cv, shift, fold } to score against the pitch line. Either
 // way a note counts for the time the singer's pitch is heard in it, as far as you sang that long.
-function pitchShare(line) {
+const pitchShare = line => shareOf(notes, line, 0.5);
+function shareOf(list, line, least) {   // over these notes, once at least `least` seconds of them were played
   let can = 0, hit = 0;
   if (line) {
-    for (const n of notes) {
+    for (const n of list) {
       const c = n.vs * n.sung, got = lineCredit(n, line.cv, line.shift, line.fold);
       can += c; hit += got.credit * Math.min(got.time / PITCH_COVER, c);
     }
-    return can > 0.5 ? hit / can : null;
+    return can > least ? hit / can : null;
   }
-  for (const n of notes) {
+  for (const n of list) {
     const c = n.vs * n.sung;
     can += c; hit += noteCredit(n) * Math.min(n.ut / PITCH_COVER, c);
   }
-  return can > 0.5 ? hit / can : null;
+  return can > least ? hit / can : null;
 }
 // How closely your loudness follows the singer's, from note to note: the correlation of the two,
 // each smoothed the same way (over the notes centred within DYN_SMOOTH_S, weighted by how long
@@ -1188,11 +1339,31 @@ async function finish() {
   if (!finished.saved) try { results = await (await fetch("/scores")).json(); } catch (e) {}
   showDone();
 }
+function cheer(symbol) {
+  const box = document.createElement("div"); box.id = "cheer";
+  for (let i = Math.round(36 * FX); i > 0; i--) {
+    const el = document.createElement("i"); el.textContent = symbol;
+    el.style.left = 100 * Math.random() + "%"; el.style.fontSize = 18 + 26 * Math.random() + "px"; el.style.color = COL.accent;
+    el.style.animationDuration = 2.2 + 2.2 * Math.random() + "s"; el.style.animationDelay = 1.2 * Math.random() + "s";
+    el.style.setProperty("--turn", Math.round(-200 + 400 * Math.random()) + "deg");
+    box.appendChild(el);
+  }
+  document.body.appendChild(box); setTimeout(() => box.remove(), 6000);
+}
 function showDone() {
   if (!finished) return;
   const pct = v => v == null ? "–" : Math.round(100 * v) + "%", all = overall(finished);
-  $("doneTitle").textContent = finished.song;
+  $("doneTitle").textContent = shownTitle(finished.song);
   $("doneScore").textContent = all == null ? "–" : Math.round(100 * all);
+  if (fxOn && all != null && !finished.counted) {   // the score counts up to itself
+    finished.counted = true;
+    const from = performance.now(), run = () => {
+      const k = Math.min(1, (performance.now() - from) / 1300);
+      $("doneScore").textContent = Math.round(100 * all * (1 - (1 - k) ** 3));
+      if (k < 1 && !$("done").hidden) requestAnimationFrame(run); else $("doneScore").textContent = Math.round(100 * all);
+    };
+    run();
+  }
   $("donePitch").textContent = pct(finished.pitch); $("doneTime").textContent = pct(finished.on_time); $("doneFlow").textContent = pct(finished.flow);
   $("doneDyn").textContent = pct(finished.dynamics);
   const mine = songPoints(results, finished.song);
@@ -1201,6 +1372,9 @@ function showDone() {
     const before = mine.slice(0, -1).map(p => p.y), best = Math.max(...before), now = mine[mine.length - 1].y;
     note = now > best ? "Your best on this song so far (before: " + Math.round(best) + ")."
       : "Your best on this song: " + Math.round(best) + ". Last time: " + Math.round(before[before.length - 1]) + ".";
+  }
+  if (fxOn && finished.saved && !finished.cheered && mine.length > 1 && mine[mine.length - 1].y > Math.max(...mine.slice(0, -1).map(p => p.y))) {
+    finished.cheered = true; cheer(song.theme && !catMode ? song.theme.emoji : catMode ? "\u{1F431}" : "★");
   }
   $("doneNote").textContent = note || "The score is the average of the three numbers beside it.";
   lineChart($("chartSong"), mine, "First time. Sing it again to see a line.");
@@ -1251,13 +1425,18 @@ function updateLyrics(t) {
   const now_ = $("lineNow");
   if (i !== shownLine) {
     shownLine = i; now_.innerHTML = "";
+    if (FX && playing) now_.animate([{ opacity: 0, transform: "translateY(16px)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: "ease-out" });
     if (i >= 0) for (const [st, text] of lines[i]) {
       const s = document.createElement("span"); s.textContent = text; s.dataset.t = st; now_.appendChild(s);
     }
     $("lineNext").textContent = i + 1 < lines.length ? lines[i + 1].map(s => s[1]).join("") : "";
   }
-  for (const s of now_.children) s.className = (+s.dataset.t <= t) ? "sung" : "";
+  let last = null;
+  for (const s of now_.children) { const on = +s.dataset.t <= t; if (on) last = s; s.className = on ? "sung" : ""; }
+  if (last && playing) last.className = "sung now";   // the word being sung lifts
 }
+// A track number in front of a file's name ("01. Song") is not part of the song's name.
+const shownTitle = t => t.replace(/^\d{1,3}\s*[.)\-]\s+(?=\S)/, "");
 const mmss = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 function updateClock(t) {
   $("time").textContent = mmss(t) + " / " + mmss(duration());
@@ -1280,6 +1459,13 @@ function draw(t, shown, diff, target) {
   const x = time => GUT + (W - GUT) * (HEAD + (time - t) / VIEW_S);
   const y = m => 8 + (hi - m + 0.5) * rowH;
   g.clearRect(0, 0, W, H);   // the page's background (and the visualizer) shows through
+  const mark = catMode ? "\u{1F431}" : songTheme() ? songTheme().emoji : null;
+  if (FX && mark) {   // the song's symbol, huge and barely there behind the notes, breathing with the beat
+    g.globalAlpha = Math.min(0.22, FX * (0.03 + 0.05 * kick + 0.03 * heat)); g.fillStyle = COL.accent;
+    g.font = Math.round(Math.min((H - 118) * 0.75, W * 0.4) * (1 + 0.05 * kick)) + "px system-ui, 'Apple Color Emoji', 'Noto Color Emoji', sans-serif";
+    g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(mark, GUT + (W - GUT) * 0.64, (H - 118) / 2 + 8);
+    g.globalAlpha = 1;
+  }
   g.font = "11px system-ui, sans-serif"; g.textBaseline = "middle";
   for (let m = lo; m <= hi; m++) {
     const natural = ![1, 3, 6, 8, 10].includes(((m % 12) + 12) % 12);
@@ -1376,25 +1562,74 @@ function draw(t, shown, diff, target) {
   }
   // playhead and the live pitch
   const px = x(t);
-  g.strokeStyle = COL.text; g.globalAlpha = 0.5; g.lineWidth = 1.5;
+  for (const r of rings) {
+    const k = (performance.now() - r.born) / 700;
+    if (k >= 1 || x(r.t) < GUT) continue;
+    g.strokeStyle = scoreColour(r.v); g.globalAlpha = r.v * (1 - k); g.lineWidth = 1 + 2.5 * r.v * (1 - k);
+    g.beginPath(); g.arc(x(r.t), y(r.m), 5 + (10 + 34 * r.v) * (1 - (1 - k) ** 2), 0, 7); g.stroke();
+  }
+  rings = rings.filter(r => performance.now() - r.born < 700);
+  g.strokeStyle = fxOn ? mix(COL.text, COL.hit, heat) : COL.text; g.globalAlpha = 0.5 + 0.4 * heat; g.lineWidth = 1.5 + 2.5 * heat + 2 * kick * (fxOn ? 1 : 0);
   g.beginPath(); g.moveTo(px, 0); g.lineTo(px, H - 4); g.stroke(); g.globalAlpha = 1;
   if (shown != null) {
     const c = !target ? COL.accent : Math.abs(diff) <= HIT_ST ? COL.hit : Math.abs(diff) <= 1 ? COL.near : COL.off;
     const yy = Math.max(8, Math.min(H - 118, y(shown)));
-    g.fillStyle = c; g.globalAlpha = 0.25; g.beginPath(); g.arc(px, yy, 13, 0, 7); g.fill();
-    g.globalAlpha = 1;
     const rider = catMode ? "\u{1F431}" : songTheme() ? songTheme().emoji : null;
+    if (fxOn && playing && !replay && target) {   // sparks: more of them the closer you are and the longer you have kept it up
+      const near = closeness(diff), nowMs = performance.now();
+      sparkDue += FX * near * (8 + 50 * heat) * Math.min(0.1, (nowMs - (draw.at || nowMs)) / 1000);
+      for (; sparkDue >= 1 && sparks.length < 300 * FX; sparkDue--) {
+        const glyph = rider && heat > 0.6 && Math.random() < 0.08;
+        const mood = sparkMood(), tinted = Math.random() < 0.6 * mood.colour;
+        sparks.push({ x: px, y: yy, vx: -(W - GUT) / VIEW_S * (0.3 + mood.motion) * (0.5 + Math.random()),
+          vy: (Math.random() - 0.5) * (40 + 200 * mood.motion), fall: (0.5 - mood.brightness) * 260,
+          born: nowMs, life: (500 + 700 * Math.random()) * (1.7 - mood.motion), r: 1.5 + 2.5 * Math.random(),
+          c: tinted ? `hsl(${Math.round(mood.hue + 80 * (Math.random() - 0.5))} 85% ${document.body.classList.contains("light") || catMode ? 42 : 68}%)` : c,
+          glyph: glyph ? rider : null });
+      }
+    }
+    if (FX && holdS > 0.15) {   // a held note charges a ring around you, wider the longer you hold it
+      const h = Math.min(1, holdS / 3);
+      g.strokeStyle = c; g.lineWidth = 2 + 2 * h; g.globalAlpha = Math.min(1, FX) * (0.25 + 0.5 * h);
+      g.beginPath(); g.arc(px, yy, 20 + 26 * h + 2 * Math.sin(performance.now() / 70), 0, 7); g.stroke();
+    }
+    g.fillStyle = c; g.globalAlpha = 0.25 + 0.2 * heat; g.beginPath(); g.arc(px, yy, 13 * (1 + 0.7 * heat), 0, 7); g.fill();
+    g.globalAlpha = 1;
     if (rider) {   // the cat (or the song's emoji) rides the tip of your voice; its halo still says how close you are
-      g.font = "28px system-ui, 'Apple Color Emoji', 'Noto Color Emoji', sans-serif";
+      g.font = Math.round(28 * (1 + 0.35 * heat)) + "px system-ui, 'Apple Color Emoji', 'Noto Color Emoji', sans-serif";
       g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(rider, px, yy + 1);
-    } else { g.beginPath(); g.arc(px, yy, 6, 0, 7); g.fill(); }
+    } else { g.beginPath(); g.arc(px, yy, 6 * (1 + 0.35 * heat), 0, 7); g.fill(); }
   }
+  const nowMs = performance.now(), step = Math.min(0.1, (nowMs - (draw.at || nowMs)) / 1000); draw.at = nowMs;
+  sparks = sparks.filter(p => nowMs - p.born < p.life && p.x > GUT);
+  for (const p of sparks) {
+    p.x += p.vx * step; p.y += p.vy * step; p.vy += p.fall * step;
+    g.globalAlpha = 0.9 * (1 - (nowMs - p.born) / p.life); g.fillStyle = p.c;
+    if (p.glyph) { g.font = "13px system-ui, 'Apple Color Emoji', 'Noto Color Emoji', sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(p.glyph, p.x, p.y); }
+    else { g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fill(); }
+  }
+  pops = pops.filter(p => nowMs - p.born < 1800);
+  for (const p of pops) {   // the line just sung: its pitch score, rising beside the playhead
+    const k = (nowMs - p.born) / 1800, grow = Math.min(1, k / 0.12);
+    g.globalAlpha = k < 0.7 ? 1 : (1 - k) / 0.3; g.fillStyle = scoreColour(p.v);
+    g.font = "700 " + Math.round(18 + 16 * grow) + "px system-ui, sans-serif"; g.textAlign = "right"; g.textBaseline = "middle";
+    g.fillText(Math.round(100 * p.v), px - 16, 46 - 22 * k);
+  }
+  g.globalAlpha = 1;
   // countdown to the next entry
   if (!target) {
     const next = notes.find(n => n.t > t);
     if (next && next.t - t > 1.5 && next.t - t < 30) {
       g.fillStyle = COL.dim; g.font = "600 15px system-ui, sans-serif"; g.textAlign = "left";
       g.fillText("next line in " + Math.ceil(next.t - t) + " s", px + 14, 22);
+    }
+    const left = next ? next.t - t : 0, before = notes[notes.indexOf(next) - 1];
+    if (FX && playing && left > 0 && left <= 3 && (!before || t - (before.t + before.d) > 2)) {   // 3, 2, 1 into a line after a break
+      const k = left % 1 || 1;   // 1 as each number appears, down to 0
+      g.fillStyle = COL.accent; g.globalAlpha = 0.15 + 0.75 * k; g.textAlign = "center"; g.textBaseline = "middle";
+      g.font = "800 " + Math.round(54 + 46 * k) + "px system-ui, sans-serif";
+      g.fillText(Math.ceil(left), px + (W - px) * 0.3, (H - 118) / 2);
+      g.globalAlpha = 1;
     }
   }
 }
@@ -1479,7 +1714,14 @@ function searchSongs(query) {
   return out.filter(r => r.score >= 0.15 * out[0].score);
 }
 const picker = $("song"), list = $("songList");
-let current = 0, found = [], active = 0;
+// The song open when the page was last used opens again.
+let current = Math.max(0, DATA.songs.findIndex(s => s.title === localStorage.getItem("singfit.song"))), found = [], active = 0;
+const label = i => shownTitle(DATA.songs[i].title);
+function bestOf(title) {   // the best finished score on a song and how many times it was finished
+  let best = null, n = 0;
+  for (const r of results) if (r.song === title && r.score != null) { n++; if (best == null || r.score > best) best = r.score; }
+  return n ? { best, n } : null;
+}
 const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 function marked(text, toks) {  // the line, with the words that match what was typed in bold
   return text.split(/(\s+)/).map(w => {
@@ -1488,19 +1730,22 @@ function marked(text, toks) {  // the line, with the words that match what was t
   }).join("");
 }
 function showList() {
-  found = searchSongs(picker.value === DATA.songs[current].title ? "" : picker.value);
+  found = searchSongs(picker.value === label(current) ? "" : picker.value);
   list.innerHTML = found.length ? "" : '<li class="empty">No song matches</li>';
   found.forEach((r, k) => {
     const s = DATA.songs[r.i], li = document.createElement("li");
     li.role = "option"; li.id = "songOpt" + k;
     if (r.i === current) li.classList.add("current");
-    li.innerHTML = esc(s.title) + (s.lines.length ? "" : ' <span class="tag">(no lyrics)</span>')
+    const b = bestOf(s.title);
+    li.innerHTML = (b ? '<span class="best" title="Your best score, and how many times you finished it">best ' + Math.round(100 * b.best) + " · " + b.n + "×</span>" : "")
+      + '<span class="sym">' + (s.theme ? esc(s.theme.emoji) : "") + "</span>"
+      + esc(label(r.i)) + (s.lines.length ? "" : ' <span class="tag">(no lyrics)</span>')
       + (r.line >= 0 ? '<span class="lyric">♪ ' + marked(SEARCH[r.i].lines[r.line], r.toks) + "</span>" : "");
     li.onmousedown = e => { e.preventDefault(); pick(r.i); };
     list.appendChild(li);
   });
   const here = found.findIndex(r => r.i === current);
-  setActive(picker.value === DATA.songs[current].title && here >= 0 ? here : 0);
+  setActive(picker.value === label(current) && here >= 0 ? here : 0);
   list.hidden = false; picker.setAttribute("aria-expanded", "true");
 }
 function setActive(k) {
@@ -1513,13 +1758,13 @@ function setActive(k) {
 }
 function closeList() {
   list.hidden = true; picker.setAttribute("aria-expanded", "false"); picker.removeAttribute("aria-activedescendant");
-  picker.value = DATA.songs[current].title;
+  picker.value = label(current);
 }
 function pick(i) {
   closeList(); picker.blur();
-  if (i !== current) { current = i; picker.value = DATA.songs[i].title; loadSong(i); }
+  if (i !== current) { current = i; picker.value = label(i); localStorage.setItem("singfit.song", DATA.songs[i].title); loadSong(i); }
 }
-picker.value = DATA.songs[0].title;
+picker.value = label(current);
 picker.onfocus = () => { picker.select(); showList(); };
 picker.oninput = showList;
 picker.onblur = closeList;
@@ -1540,7 +1785,7 @@ $("delayDown").onclick = () => trimDelay(-0.01);
 $("delayUp").onclick = () => trimDelay(0.01);
 $("delayFit").onclick = () => { if (avgLag != null) { trimDelay(avgLag); resetScore(); } };
 try { trims = JSON.parse(localStorage.getItem("singfit.delayTrim")) || {}; skipped = JSON.parse(localStorage.getItem("singfit.delaySkipped")) || []; } catch (e) {}
-$("recalibrate").onclick = () => openCalib();
+$("recalibrate").onclick = () => { showMore(false); openCalib(); };
 $("calibDone").onclick = () => closeCalib(true);
 $("calibSkip").onclick = () => closeCalib(false);
 $("calibAgain").onclick = () => { closeCalib(null); openCalib(); };
@@ -1558,6 +1803,9 @@ $("catBtn").onclick = () => {
   setColours(); showCatMode();
 };
 showCatMode();
+function showFx() { $("fxBtn").classList.toggle("on", fxOn); $("fxBtn").setAttribute("aria-pressed", fxOn); document.body.classList.toggle("fx", fxOn); }
+$("fxBtn").onclick = () => { fxOn = !fxOn; FX = fxOn ? 1 : 0; localStorage.setItem("singfit.fx", fxOn ? "1" : "0"); showFx(); };
+showFx();
 function showTheme() {
   $("themeBtn").hidden = !(song && song.theme);
   $("themeBtn").classList.toggle("on", themeOn); $("themeBtn").setAttribute("aria-pressed", themeOn);
@@ -1591,9 +1839,19 @@ async function flag() {
   }
 }
 $("flag").onclick = flag;
+function showMore(open) {
+  $("morePanel").hidden = !open; $("moreBtn").setAttribute("aria-expanded", open); $("moreBtn").classList.toggle("on", open);
+}
+$("moreBtn").onclick = () => showMore($("morePanel").hidden);
+document.addEventListener("pointerdown", e => { if (!e.target.closest("#more")) showMore(false); });
+// A click with the mouse leaves the keys with the song: space still plays and pauses, the arrows
+// still seek, and the position bar goes on following the song.
+document.addEventListener("click", e => { const b = e.target.closest("footer button"); if (b && e.detail) b.blur(); });
+for (const id of ["seek", "vol", "music", "voice"]) $(id).addEventListener("pointerup", e => e.target.blur());
 document.addEventListener("keydown", e => {
   if (calib) { if (e.code === "Escape") closeCalib(null); return; }
   if (!$("done").hidden) { if (e.code === "Escape") $("done").hidden = true; return; }
+  if (e.code === "Escape" && !$("morePanel").hidden) { showMore(false); return; }
   if (["INPUT", "SELECT", "BUTTON"].includes(e.target.tagName)) return;
   if (e.code === "Space") { e.preventDefault(); $("play").click(); }
   else if (e.code === "ArrowLeft") seek(now() - 5);
@@ -1603,7 +1861,8 @@ document.addEventListener("keydown", e => {
   else if (e.code === "KeyF") flag();
   else if (e.key === "/") { e.preventDefault(); picker.focus(); }
 });
-loadSong(0);
+loadSong(current);
+fetch("/scores").then(r => r.json()).then(rows => { results = rows; }).catch(() => {});   // for the bests in the song list
 requestAnimationFrame(frame);
 </script>
 </body>

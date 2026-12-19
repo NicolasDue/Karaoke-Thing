@@ -94,6 +94,20 @@ def test_make_theme_reads_the_song_then_designs_from_the_reading(monkeypatch):
     assert '"text"' in retry_msgs[-1]["content"]  # the retry says what failed
 
 
+def test_make_theme_is_told_the_symbols_other_songs_have(monkeypatch):
+    sent = []
+
+    def fake_ask(messages, provider, model, as_json=True):
+        sent.append(messages[0]["content"])
+        return json.dumps(GOOD) if as_json else "A reading."
+
+    monkeypatch.setattr(themes, "_ask", fake_ask)
+    themes.make_theme("Song", ["a line"], "mistral", "m", taken=["☾", "🌀", "☾"])
+    assert "already have\n  these symbols: ☾ 🌀." in sent[1]
+    themes.make_theme("Song", ["a line"], "mistral", "m")
+    assert "already have" not in sent[3]
+
+
 def test_saved_theme_round_trips(tmp_path):
     theme, _ = themes.check(GOOD)
     path = tmp_path / "Song.theme.json"
@@ -188,7 +202,16 @@ def test_missing_mistral_key_is_no_credentials(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "symbol,ok", [("☾", True), ("♜", True), ("👑", True), ("moon", False), ("☾ ✶", False)]
+    "symbol,ok",
+    [
+        ("☾", True),
+        ("♜", True),
+        ("👑", True),
+        ("moon", False),
+        ("☾ ✶", False),
+        ("└", False),
+        ("!", False),
+    ],
 )
 def test_any_single_unicode_symbol_is_accepted(symbol, ok):
     theme, problems = themes.check({**GOOD, "emoji": symbol})

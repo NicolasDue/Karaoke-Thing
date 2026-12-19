@@ -25,8 +25,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import unicodedata
 import urllib.error
 import urllib.request
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -110,17 +112,22 @@ Choose, in this order:
   It rides the singer's pitch on screen, in front of that background and visualizer, so it
   must fit them; a plain symbol is drawn in the "hit", "near" and "off" colours as the singer
   is judged, a colour emoji in its own colours. It must be a single character or one emoji:
-  any Unicode symbol will do, e.g. ☾ ✶ ♜ ⚘ ☂ ✝ ⚓ ♆ ☄ ⌛ ❦ ∞ as well as 👑 🦘 💥.
+  any Unicode symbol will do, not only emoji: astronomical and weather signs, chess and card
+  pieces, flowers and dingbats, stars and geometric figures, arrows, musical, alchemical or
+  religious signs, as well as colour emoji. It must read as a symbol on its own: not a letter, a
+  digit, punctuation or a piece of a line or box.
   Choose it for what the song means and makes you feel, not for a noun that happens to be in
   its title or lyrics. A song that criticises something must not get that
   thing's proud emblem, which would read as celebrating it; an ironic song gets a symbol that
   carries the irony, or the feeling underneath it. Match the song's gravity: a sad, serious or
   reflective song gets a restrained symbol, never a cartoon; only a playful or over-the-top song
-  gets a playful one. When an abstract or symmetric symbol (✶ ☾ ◈ ❖ ✺ ❂ ⚘ ∞ ☯ ✧) and a
-  pictorial one would fit about equally, lean slightly toward the abstract, symmetric one; a
-  concrete picture is right when the song is truly about that thing. Symbols the listener liked:
+  gets a playful one. When an abstract or symmetric symbol (a star, a geometric figure, a
+  knot, a sign) and a pictorial one would fit about equally, lean slightly toward the abstract,
+  symmetric one; a concrete picture is right when the song is truly about that thing.
+  Symbols the listener liked:
   "Legendary Iron Hood" (the iron-masked villain of underground rap) 👑, "Down Under" (Australia,
-  sung with a wink) 🦘, "The Ultimate Showdown of Ultimate Destiny" (an absurd all-out battle) 💥.
+  sung with a wink) 🦘, "The Ultimate Showdown of Ultimate Destiny" (an absurd all-out
+  battle) 💥.{taken}
 The screen is mostly background with thin note bars on it, used for minutes at a time: keep the
 background calm (very dark or very light), and make "hit", "near" and "off" easy to tell apart
 from each other at a glance, still meaning right, close and wrong. Text must be easy to read on
@@ -209,6 +216,10 @@ def check(raw: Any) -> tuple[dict[str, Any] | None, list[str]]:
         problems.append('"emoji" must be one symbol')
     elif re.search(r"[A-Za-z0-9\s]", emoji.strip()):
         problems.append('"emoji" must be one symbol, not text')
+    elif (
+        unicodedata.category(emoji.strip()[0])[0] == "P" or "\u2500" <= emoji.strip()[0] <= "\u259f"
+    ):
+        problems.append('"emoji" must be a symbol, not punctuation or a piece of a line or box')
     colours = raw.get("colours")
     if not isinstance(colours, dict):
         return None, problems + ['"colours" must be an object']
@@ -337,10 +348,22 @@ def _ask_mistral(messages: list[dict[str, str]], model: str, as_json: bool = Tru
     return content
 
 
+TAKEN = """
+  Each song should be told apart at a glance, and other songs in this library already have
+  these symbols: {symbols}. Choose a different one; repeat one of them only if nothing else
+  comes close to being as right for this song."""
+
+
 def make_theme(
-    name: str, lyrics: list[str], provider: str = "mistral", model: str | None = None
+    name: str,
+    lyrics: list[str],
+    provider: str = "mistral",
+    model: str | None = None,
+    taken: Sequence[str] = (),
 ) -> dict[str, Any]:
     """A reading of the song, then a theme designed from it (one retry with what was wrong).
+
+    `taken` are the symbols of the library's other songs, to keep this one's its own.
 
     Raises ThemeError."""
     if provider not in PROVIDERS:
@@ -351,7 +374,10 @@ def make_theme(
     words = "Lyrics:\n" + "\n".join(lyrics) + "\n" if lyrics else "(no lyrics)\n"
     ask = [{"role": "user", "content": READING_PROMPT.format(name=name, lyrics=words)}]
     reading = _ask(ask, provider, model, as_json=False).strip()
-    prompt = DESIGN_PROMPT.format(name=name, lyrics=words, reading=reading, keys=keys, viz=viz)
+    others = TAKEN.format(symbols=" ".join(dict.fromkeys(taken))) if taken else ""
+    prompt = DESIGN_PROMPT.format(
+        name=name, lyrics=words, reading=reading, keys=keys, viz=viz, taken=others
+    )
     messages = [{"role": "user", "content": prompt}]
     problems: list[str] = []
     for _ in range(2):

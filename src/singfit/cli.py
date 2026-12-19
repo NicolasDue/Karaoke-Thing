@@ -297,6 +297,18 @@ def prepare(
         _fail(e)
     failures = 0  # in a row: after two (no credentials, say), stop asking
 
+    # Songs whose theme this run will ask for again: their old symbols are not "taken".
+    stale = {g.name for g in songs} if redo or retheme else set()
+
+    def taken_symbols(name: str) -> list[str]:
+        found = []
+        for path in sorted(generated.glob(f"*{THEME_SUFFIX}")):
+            other = path.name[: -len(THEME_SUFFIX)]
+            got = None if other == name or other in stale else themes.load_theme(path)
+            if got:
+                found.append(got["emoji"])
+        return found
+
     def give_theme(name: str, label: str) -> None:
         nonlocal failures, theme
         made = made_paths(generated, name)
@@ -310,8 +322,10 @@ def prepare(
                     themes.lyric_lines(made.lyrics),
                     cfg.songs.theme_provider,
                     cfg.songs.theme_model or None,
+                    taken_symbols(name),
                 )
             themes.save_theme(out, got)
+            stale.discard(name)
             failures = 0
             console.print(f"{label}: theme {got['emoji']}")
         except themes.NoCredentials as e:

@@ -115,7 +115,11 @@ run on the isolated original voice when the karaoke starts.
 - **Song**: type in the box at the top left (or press `/`) to search. Each word typed counts
   where it matches best: the song's name weighs most, then the artist, then the lyrics, so a
   line you remember finds a song whose title you forgot (the matching line is shown under it).
-  Words sung in the order typed count more. ↑ / ↓ and Enter pick, Esc closes.
+  Words sung in the order typed count more. ↑ / ↓ and Enter pick, Esc closes. Each song shows
+  its symbol and, once you have finished it, your best score and how many times you sang it.
+  The song open when you left is open when you come back.
+- **Options** (bottom right) holds what is set once and left alone: Pitch line, Any octave,
+  Song theme, Visualizer, Cat mode, the mic delay with **Calibrate**, and the list of keys.
 - **Visualizer** (on by default): the music drives a MilkDrop visualizer (Winamp's, as
   [Butterchurn](https://github.com/jberg/butterchurn) runs it in the browser) behind the
   notes, barely visible, starting at the first Start. A random classic preset per song, blending
@@ -127,8 +131,12 @@ run on the isolated original voice when the karaoke starts.
   weighed by how close its measured looks (`karaoke/preset_traits.json`, from
   `bench/preset_traits.js`) are to the targets, so a dark song mostly gets dim, slow ones with
   the odd surprise. The button (with the emoji) turns the theme off; cat mode wins over its
-  colours. Mistral chooses it from the song's name and its first 16 lyric lines, which are
-  sent to Mistral (`theme_provider = "anthropic"` in `[songs]` sends them to Claude Haiku);
+  colours. Mistral chooses it in two steps, each given the song's name and all its lyrics
+  (`theme_provider = "anthropic"` in `[songs]` sends them to Claude Haiku): first a short
+  reading of the song (what it is about, its stance and feeling, and the surface reading that
+  would get it wrong), then the colours, the visualizer mood and last the symbol, designed
+  from that reading and told which symbols the other songs already have, so that each gets its
+  own. The reading is kept beside the theme;
   the colours are checked for readable contrast before they are kept, in
   `songs/generated/Song.theme.json` (edit it by hand, or delete it to ask again). Mistral needs
   `MISTRAL_API_KEY`; Claude needs `uv sync --extra theme` and credentials: `ant auth login`, or
@@ -151,9 +159,30 @@ run on the isolated original voice when the karaoke starts.
   weights. Both pitch scores are worked out whichever is shown, so the button only switches
   what you see, and both are saved with the take (`pitch_notes`, `pitch_line`; `pitch` is the
   one shown).
+- **Effects** (on by default; under Options): the page answers how you sing. A "heat" from 0
+  to 1 follows how close to the pitch you have been lately (up over about 2.5 s on pitch, down
+  over 4 s off it), and everything moves with it without steps: sparks fly from your voice
+  (more the closer you are and the hotter it is, with the odd copy of the song's symbol when
+  hot), your symbol and its halo grow, and the visualizer comes forward, up to 2.6 times its
+  faint resting strength. The visualizer also moves with your voice, not only the music. As
+  each lyric line ends its pitch score pops up beside the playhead, coloured from off through
+  close to right. A new best on a song rains its symbol over the results, and the score counts
+  up to itself. A ring opens from each note you sang as it ends, as large and clear as the
+  note's credit. The word being sung lifts and glows. The page's edges glow in the song's accent
+  colour, a little with the heat and in a flash on each beat (a jump of the music's low end
+  over its recent level). After a silence of 7 s or more in the lyrics, a new part of the
+  song, the visualizer changes preset. The sparks take their manner from the mood the theme
+  gave the visualizer: fast songs scatter them wide and short-lived, slow ones let them linger;
+  in bright songs they rise, in dark ones they fall; colourful songs tint some around their hue.
+  A note held on pitch charges a ring around you, wider the longer you hold it. A line's score
+  pops with a burst of sparks, as many as the line earned. After a break, 3, 2, 1 counts you
+  into the next line. The song's symbol sits huge and barely there behind the notes, breathing
+  with the beat, and the visualizer comes forward on each beat too. The score in the header
+  jumps when it goes up, and each lyric line slides in.
 - **Cat mode**: the colours of the 🐈 emoji (cream, its yellow coat for the notes, brown for
   what you hit, orange for close, its dark nose for off), and a 🐱 at the tip of your voice.
-- Keys: space plays and pauses, ←/→ skip 5 s, ↑/↓ change key.
+- Keys: space plays and pauses, ←/→ skip 5 s, ↑/↓ change key, F flags a wrong spot, `/`
+  searches. They go on working after a click on a button or a slider.
 
 Lyrics come from karaoke MIDI files (lyric or text events) and UltraStar files; other files
 show the notes only. There is no backing track, only the guide tone. Use Chrome, Edge,
@@ -361,10 +390,11 @@ you press Start the page asks you to set it:
 3. After 8 sounds you can **Save**. You can also keep going: the number is the middle value of
    your last 60 sounds, and the page says when it is steady (within ±30 ms).
 
-This is asked once for each pair of headphones and microphone. **Calibrate** in the bottom bar
+This is asked once for each pair of headphones and microphone. **Calibrate** under **Options**
 runs it again whenever you like; every run adds to what the delay model knows (see below).
-**Skip** keeps the model's prediction for these devices. You can also nudge the delay by hand with − and +, or, after singing for a while,
-press **Use my average** to make your average timing so far count as exactly on time.
+**Skip** keeps the model's prediction for these devices. You can also nudge the delay by hand with − and + (under **Options**). After singing for a
+while, if you are a steady bit early or late, **Fix mic delay** appears in the bottom bar: it
+makes your average timing so far count as exactly on time.
 
 The calibration measures the equipment plus your own habit of landing a little before or after a
 click, so it is as exact as your "ta" is.
@@ -382,7 +412,7 @@ rows after every calibration, and the page uses it to set the delay again every 
   a calibration once;
 - the load readings only change the delay once enough calibrations show that they matter.
 
-The − / + buttons and **Use my average** add a correction on top, kept per pair of devices.
+The − / + buttons and **Fix mic delay** add a correction on top, kept per pair of devices.
 Delete the file to start over.
 
 ## Checking a sing-along against the melody
