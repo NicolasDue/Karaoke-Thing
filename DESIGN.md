@@ -1213,6 +1213,11 @@ shown, lowest to highest over the nine songs:
 The rhythm is hidden but never shown as missed: "on time" is judged a phrase at a time, above
 chance, and does not say which syllable was wrong. That measure has to come first.
 
+While you sing, your own trail gives one bit of feedback: it is green where you are on the note
+(within half a semitone) or, in the loudness lane, on the singer's volume (within 3 dB, your
+usual level taken out), and the theme's accent colour elsewhere. Hitting is felt live; how far
+off you are, and so where the hidden note sits, is not shown.
+
 **The pitch line.** A second way to grade pitch, for voices that move between notes: the
 target is the original's pitch as a line (`heard.note_curve`: RMVPE's pitch inside each note,
 every 20 ms, in the note's octave, blips and points further than 3.5 semitones from the note

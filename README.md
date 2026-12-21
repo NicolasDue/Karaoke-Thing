@@ -147,8 +147,10 @@ run on the isolated original voice when the karaoke starts.
   and "Your best key" jumps to the easiest key.
 - **Blind mode** (the button in the bottom row): sing from memory. The notes, the pitch line, the
   volume and the rhythm marks are hidden, as are the countdowns and the tuner's needle; the lyrics
-  stay. Your own voice is drawn in one colour, so nothing says while you sing whether you are on
-  the note. A note is shown only once it is behind the playhead, and only if you sang it too far
+  stay. Your own voice is drawn in the theme's accent colour, turning green while you are on
+  the note (within half a semitone) and, in the loudness lane, while your volume follows the
+  singer's (within 3 dB, your usual level taken out): hitting is felt as it happens, but how far
+  off you are is still not shown. A note is shown only once it is behind the playhead, and only if you sang it too far
   off: its pitch when your pitch on it earns less than half credit (half a semitone off), the
   singer's volume over it when yours was more than 5 dB from it (your usual level taken out, once
   you have been heard for 5 s). Each shows only itself, and a note you did not sing shows

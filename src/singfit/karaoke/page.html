@@ -225,7 +225,7 @@
   <button class="primary" id="play">Start</button>
   <button id="restart">Restart</button>
   <button id="flag" title="Mark this moment as wrong (lyrics, notes or timing), so its processing can be checked. Key: F">Flag</button>
-  <button id="blindBtn" aria-pressed="false" title="Sing from memory: the notes, the volume and the rhythm are hidden. A note you sang too far off its pitch, or too loud or too soft, is shown once it is behind you. Blind scores are kept apart. Turning it on or off starts the score again.">Blind mode</button>
+  <button id="blindBtn" aria-pressed="false" title="Sing from memory: the notes, the volume and the rhythm are hidden. Your own trail turns green while you are on the note or on the singer's volume. A note you sang too far off its pitch, or too loud or too soft, is shown once it is behind you. Blind scores are kept apart. Turning it on or off starts the score again.">Blind mode</button>
   <div class="group"><span class="lbl">Key</span>
     <button id="keyDown" aria-label="Lower the key by a semitone">−</button>
     <span id="keyVal">0</span>
@@ -321,7 +321,10 @@ const LOUD_SMOOTH_S = 0.15, LOUD_PX_DB = 2.2, LOUD_NEAR_DB = 3, LOUD_REACH_S = 1
    over a note you sang more than BLIND_LOUD_DB from it, your usual level taken out. Each shows
    only itself. (Set on nine records: of the original singer's own notes at most 5% are shown for
    either; bench/self_score.py.) A long note is judged from BLIND_WAIT_S on, a note you were barely heard on never.
-   The rhythm stays hidden until its measure is good enough to say what to show. */
+   The rhythm stays hidden until its measure is good enough to say what to show. While you sing,
+   your own trail turns green where you are on the note (sungColour) or on the singer's volume
+   (sungLoudColour), and keeps the theme's accent colour elsewhere: hitting is felt live, how far
+   off you are is not. */
 const BLIND_PITCH = 0.5, BLIND_LOUD_DB = 5, BLIND_WAIT_S = 1, BLIND_HEARD_S = 0.1;
 const BLIND_USUAL_S = 5;   // your usual level is known once you have been heard this long
 const LEAD_IN = 3;        // seconds before the first note when starting
@@ -1008,7 +1011,7 @@ function frame(ts) {
     shown = fold(want); diff = shown - want;
   }
   if (playing && !replay) {
-    if (shown != null) trail.push({ t: ts2, m: shown, d: target ? Math.abs(diff) : null, n: target });
+    if (shown != null) trail.push({ t: ts2, m: shown, d: target ? Math.abs(diff) : null });
     let power = null;
     if (midi != null && levelAnalyser) {   // your loudness, while your voice is heard
       levelAnalyser.getFloatTimeDomainData(levelBuf);
@@ -1510,6 +1513,20 @@ function resize() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 new ResizeObserver(resize).observe(canvas);
+// The colour of a stretch of your voice on the roll. Ordinarily by how far you are from the
+// note: green on it, amber near, red off, dim where there is no note. In blind mode only green
+// where you are on it, the theme's accent elsewhere: hitting the note is felt as it happens,
+// but how far off you are, and so where the hidden note sits, is still not shown.
+function sungColour(d, hide) {
+  if (hide) return d != null && d <= HIT_ST ? COL.hit : COL.accent;
+  return d == null ? COL.dim : d <= HIT_ST ? COL.hit : d <= 1 ? COL.near : COL.off;
+}
+// The same in the loudness lane, by your distance in dB from the singer's line, your usual
+// level taken out: green within LOUD_NEAR_DB, amber within twice that, red further.
+function sungLoudColour(off, hide) {
+  if (hide) return off != null && off <= LOUD_NEAR_DB ? COL.hit : COL.accent;
+  return off == null ? COL.dim : off <= LOUD_NEAR_DB ? COL.hit : off <= 2 * LOUD_NEAR_DB ? COL.near : COL.off;
+}
 function draw(t, shown, diff, target) {
   if (!W || !notes) return;
   const GUT = 44, rows = hi - lo + 1, rowH = (H - 122) / rows;
@@ -1573,7 +1590,7 @@ function draw(t, shown, diff, target) {
   for (let i = 1; i < trail.length; i++) {
     const a = trail[i - 1], b = trail[i];
     if (b.t < t0 || a.t > t1 || b.t - a.t > 0.12 || b.t < a.t || Math.abs(b.m - a.m) > 3 || x(a.t) < GUT) continue;
-    g.strokeStyle = hide && !missed.includes(b.n) ? COL.accent : b.d == null ? COL.dim : b.d <= HIT_ST ? COL.hit : b.d <= 1 ? COL.near : COL.off;
+    g.strokeStyle = sungColour(b.d, hide);
     g.beginPath(); g.moveTo(x(a.t), y(a.m)); g.lineTo(x(b.t), y(b.m)); g.stroke();
   }
   // loudness lane: the singer's loudness as a line, yours over it. Yours is drawn against your
@@ -1608,7 +1625,7 @@ function draw(t, shown, diff, target) {
       const a = loud[i - 1], b = loud[i];
       if (b.t < t0 || a.t > t1 || b.t - a.t > 0.12 || b.t < a.t || x(a.t) < GUT) continue;
       const theirs = levelAt(levelPts, b.t), off = theirs == null ? null : Math.abs(b.db - mine - theirs);
-      g.strokeStyle = hide && !missedLoud.some(n => b.t >= n.t && b.t < n.t + n.d) ? COL.accent : off == null ? COL.dim : off <= LOUD_NEAR_DB ? COL.hit : off <= 2 * LOUD_NEAR_DB ? COL.near : COL.off;
+      g.strokeStyle = sungLoudColour(off, hide);
       g.beginPath(); g.moveTo(x(a.t), vdb(a.db - mine)); g.lineTo(x(b.t), vdb(b.db - mine)); g.stroke();
     }
     if (loud.length && t - loud[loud.length - 1].t < 0.2 + PITCH_LAG + 0.3) {   // your level now
@@ -1645,8 +1662,8 @@ function draw(t, shown, diff, target) {
   g.strokeStyle = FX > 0 ? mix(COL.text, COL.hit, heat) : COL.text; g.globalAlpha = 0.5 + 0.4 * heat; g.lineWidth = 1.5 + Math.min(1.5, FX) * (2.5 * heat + 2 * kick);
   g.beginPath(); g.moveTo(px, 0); g.lineTo(px, H - 4); g.stroke(); g.globalAlpha = 1;
   if (shown != null) {
-    // Blind: neither its colour nor sparks say, while you sing, whether you are on the note.
-    const c = !target || hide ? COL.accent : Math.abs(diff) <= HIT_ST ? COL.hit : Math.abs(diff) <= 1 ? COL.near : COL.off;
+    // Blind: sparks still say nothing while you sing; the colour says only hit or not.
+    const c = !target ? COL.accent : sungColour(Math.abs(diff), hide);
     const yy = Math.max(8, Math.min(H - 118, y(shown)));
     const rider = catMode ? "\u{1F431}" : songTheme() ? songTheme().emoji : null;
     if (FX > 0 && playing && !replay && target && !hide) {   // sparks: more of them the closer you are and the longer you have kept it up
@@ -1913,7 +1930,7 @@ $("blindBtn").onclick = () => {
   if (replay) return;   // the replay belongs to the take as it was sung
   blindMode = !blindMode; localStorage.setItem("singfit.blind", blindMode ? "1" : "0");
   showBlind(); resetScore();   // a score is all blind or not at all
-  $("msg").textContent = blindMode ? "Blind mode: only what you sing too far off its pitch or volume is shown, once it is behind you. Scores are kept apart." : "";
+  $("msg").textContent = blindMode ? "Blind mode: your trail turns green while you are on the note or the volume; only what you sing too far off is shown, once it is behind you. Scores are kept apart." : "";
 };
 showBlind();
 $("octave").onclick = e => { anyOctave = !anyOctave; if (notes) for (const n of notes) n.lc = null; e.target.classList.toggle("on", anyOctave); e.target.setAttribute("aria-pressed", anyOctave); };

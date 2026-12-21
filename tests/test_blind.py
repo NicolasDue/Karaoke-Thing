@@ -55,3 +55,37 @@ def test_blind_mode_shows_only_what_was_sung_too_far_off(tmp_path):
     assert got["loud"] == [False, True, True, False, False]
     assert got["loudSilent"] is False
     assert got["settled"] == [False, True, True]  # the verdict at its end stays
+
+
+COLOURS = """
+const fs = require("fs");
+const html = fs.readFileSync(process.argv[2], "utf8");
+const one = name => html.match(new RegExp("const " + name + "[^;]*;"))[0];
+const cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b));
+const api = new Function(
+  'const COL = { hit: "hit", near: "near", off: "off", dim: "dim", accent: "accent" };'
+  + one("HIT_ST") + html.match(/const LOUD_SMOOTH_S[^;]*;/)[0]
+  + cut("function sungColour(", "function draw(")
+  + "; return { sungColour, sungLoudColour };")();
+console.log(JSON.stringify({
+  pitch: [null, 0.2, 0.5, 0.6, 1, 2].map(d => [api.sungColour(d, true), api.sungColour(d, false)]),
+  loud: [null, 2, 3, 4, 6, 7].map(o => [api.sungLoudColour(o, true), api.sungLoudColour(o, false)]),
+}));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node to run the page's script")
+def test_blind_trail_is_green_only_where_the_note_is_hit(tmp_path):
+    (tmp_path / "colours.js").write_text(COLOURS)
+    page = resources.files("singfit.karaoke") / "page.html"
+    out = subprocess.run(
+        ["node", str(tmp_path / "colours.js"), str(page)], capture_output=True, text=True
+    )
+    assert out.returncode == 0, out.stderr
+    got = json.loads(out.stdout)
+    # [blind, ordinary] for each distance; blind is green exactly on the note, accent elsewhere
+    assert got["pitch"] == [["accent", "dim"], ["hit", "hit"], ["hit", "hit"],
+                            ["accent", "near"], ["accent", "near"], ["accent", "off"]]
+    # the loudness lane: green within 3 dB of the singer's line, accent beyond it
+    assert got["loud"] == [["accent", "dim"], ["hit", "hit"], ["hit", "hit"],
+                           ["accent", "near"], ["accent", "near"], ["accent", "off"]]
