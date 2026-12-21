@@ -32,12 +32,14 @@ function constant(name) {   // a top-level const statement, by name
   return m[0];
 }
 const consts = ["PITCH_LAG", "HIT_ST", "DYN_SMOOTH_S", "DYN_MIN_VOICED_S", "DYN_MIN_NOTES",
-  "DYN_CLIP_DB", "PITCH_FULL_ST", "PITCH_COVER", "CURVE_SLACK_S", "CURVE_SLIP_ST", "TOL_S", "CHANCE_TRIALS", "hzToMidi"].map(constant);
+  "DYN_CLIP_DB", "PITCH_FULL_ST", "PITCH_COVER", "CURVE_SLACK_S", "CURVE_SLIP_ST", "TOL_S", "CHANCE_TRIALS", "hzToMidi",
+  "LOUD_SMOOTH_S", "BLIND_PITCH", "BLIND_USUAL_S", "pitchShare"].map(constant);
 const fns = ["detectPitch", "fft", "makeOnsetDetector", "grade", "splitPhrases", "matchScore",
-  "otherSounds", "bestLag", "judgePhrase", "timingTotals", "smoothLevels", "dynamicsScore", "noteCredit", "curveAt", "curveWant", "curveCredit", "lineCredit", "pitchShare"].map(grab);
+  "otherSounds", "bestLag", "judgePhrase", "timingTotals", "smoothLevels", "dynamicsScore", "noteCredit", "curveAt", "curveWant", "curveCredit", "lineCredit", "shareOf", "levelAt", "pitchMissed", "loudMissed"].map(grab);
 const page = new Function(`let notes = [];\n${consts.join("\n")}\n${fns.join("\n")}
   return { setNotes: n => { notes = n; }, detectPitch, makeOnsetDetector, splitPhrases, otherSounds,
-    judgePhrase, timingTotals, dynamicsScore, pitchShare, noteCredit, curveAt, curveWant, curveCredit, lineCredit, hzToMidi, PITCH_LAG, HIT_ST, MAX_LAG_S,
+    judgePhrase, timingTotals, dynamicsScore, pitchShare, noteCredit, curveAt, curveWant, curveCredit, lineCredit, hzToMidi, smoothLevels, levelAt,
+    pitchMissed, loudMissed, LOUD_SMOOTH_S, BLIND_USUAL_S, PITCH_LAG, HIT_ST, MAX_LAG_S,
     JUDGE_AFTER_S };`)();
 
 const readF32 = p => { const b = fs.readFileSync(p); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); };
@@ -52,11 +54,17 @@ const DETUNE = +process.env.SELF_SCORE_DETUNE || 0, LATE = +process.env.SELF_SCO
 const LEVEL = !!+process.env.SELF_SCORE_LEVEL;
 
 const notes = song.notes.map((n, i) => ({ t: n[0], d: n[1], p: n[2], text: n[3] || "", sung: 0,
-  off: [], ut: 0, credit: null, lf: [], lc: null, lv: song.levels ? song.levels[i] : null, pw: 0, vt: 0, heard: [],
+  off: [], ut: 0, credit: null, lf: [], lc: null, lv: song.levels ? song.levels[i] : null, pw: 0, vt: 0, ls: 0, lt: 0, lm: null, heard: [],
   r: n[2] + (song.tune ? song.tune[i] : 0), vs: song.voiced ? song.voiced[i] : 1 }));
 page.setNotes(notes);
 const phrases = page.splitPhrases(song.onsets && song.onsets.length ? song.onsets : notes.map(n => n.t));
 page.otherSounds(phrases, song.others);
+// Blind mode: the singer's loudness line as loadSong draws it, and the voice's level against it.
+const known = notes.filter(n => n.lv != null);
+const smoothed = page.smoothLevels(known.map(n => n.t + n.d / 2), known.map(n => n.lv), known.map(n => n.d));
+const levelPts = known.map((n, i) => [n.t + n.d / 2, smoothed[i]]);
+let ema = null, emaAt = -1, loudSum = 0, loudS = 0, settled = 0;
+const line = song.curve ? { cv: song.curve, shift: 0, fold: true } : null;
 const detector = page.makeOnsetDetector(SR);
 const voiced = [], recent = [], frames = [];
 let k = 0;   // notes are in order; the note under ts2 is found from the last one
@@ -72,6 +80,20 @@ for (let e = START + HOP; e <= x.length; e += HOP) {
   const v = recent.filter(m => m != null).sort((a, b) => a - b);
   const heardMidi = v.length >= 2 ? v[Math.floor(v.length / 2)] : null;
   const target = noteAt(t - page.PITCH_LAG);
+  if (heardMidi != null && e >= LEVEL_WIN) {
+    let s = 0;
+    for (let i = e - LEVEL_WIN; i < e; i++) s += wx[i] * wx[i];
+    const db = 10 * Math.log10(s / LEVEL_WIN + 1e-12), at = t - page.PITCH_LAG;
+    ema = ema == null || at - emaAt > 0.3 ? db : ema + (db - ema) * Math.min(1, dt / page.LOUD_SMOOTH_S);
+    emaAt = at;
+    const theirs = page.levelAt(levelPts, at);
+    if (theirs != null) {
+      loudSum += (ema - theirs) * dt; loudS += dt;
+      if (target) { target.ls += (ema - theirs) * dt; target.lt += dt; }
+    }
+  }
+  for (; settled < notes.length && notes[settled].t + notes[settled].d <= t - page.PITCH_LAG; settled++)
+    page.loudMissed(notes[settled], t, loudS >= page.BLIND_USUAL_S ? loudSum / loudS : null);
   if (!target) continue;
   const midi = LEVEL && heardMidi != null ? target.r : heardMidi;
   target.sung += dt;
@@ -94,15 +116,19 @@ for (const p of phrases) {   // as judgeTiming, once everything has been heard
   Object.assign(p, page.judgePhrase(p.T, U, p.O));
 }
 const timing = page.timingTotals(phrases);
+// Blind mode: of the notes the voice was heard on, the share it would show for pitch and volume.
+const heardNotes = notes.filter(n => n.ut >= 0.1), shareWhere = f => heardNotes.length ? heardNotes.filter(f).length / heardNotes.length : null;
 const median = a => { if (!a.length) return null; const s = [...a].sort((p, q) => p - q); return s[s.length >> 1]; };
 console.log(JSON.stringify({
   pitch: page.pitchShare(null),
   pitch_line: song.curve ? page.pitchShare({ cv: song.curve, shift: 0, fold: true }) : null, on_time: timing.on, flow: timing.flow, lag: timing.lag,
   dynamics: page.dynamicsScore(),
+  blind_pitch: shareWhere(n => page.pitchMissed(n, Infinity, line)),
+  blind_loud: levelPts.length ? shareWhere(n => page.loudMissed(n, Infinity, null)) : null,
   notes: notes.map(n => ({ t: n.t, d: n.d, p: n.p, text: n.text, sung: n.sung, credit: page.noteCredit(n), ut: n.ut,
     line: song.curve ? page.lineCredit(n, song.curve, 0, true) : null,
     r: n.r, vs: n.vs, heard: median(n.heard), lv: n.lv, level: n.vt > 0 ? 10 * Math.log10(n.pw / n.vt + 1e-12) : null,
-    vt: n.vt })),
+    vt: n.vt, off_db: n.lt > 0 && loudS > 0 ? n.ls / n.lt - loudSum / loudS : null })),
   phrases: phrases.map(p => ({ a: p.T[0], b: p.T[p.T.length - 1], n: p.T.length, on: p.on ?? null,
     flow: p.flow ?? null, chance_on: p.chanceOn ?? null, chance_flow: p.chanceFlow ?? null,
     heard: voiced.filter(u => u > p.T[0] - 0.09 && u < p.T[p.T.length - 1] + 0.09).length })),

@@ -21,6 +21,7 @@ import json
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from importlib import resources
 from pathlib import Path
 
@@ -93,6 +94,9 @@ def run_page(song: Path, voice: Path, **wrong: float) -> subprocess.CompletedPro
 
 
 PARTS = ("pitch", "pitch_line", "on_time", "flow", "dynamics")
+# The share of the notes heard that blind mode would show, for pitch and for volume: low for the
+# original voice, high for wrong singing.
+BLIND = ("blind_pitch", "blind_loud")
 # Wrong singing that must score low, and on what: the voice a semitone sharp, half a semitone
 # sharp, late, and the next song's voice in place of this one's. And level notes, slides
 # ignored: right by the notes, and below the original by the pitch line.
@@ -107,13 +111,17 @@ CONTRASTS = {
 
 def contrasts(folders: list[Path]) -> list[dict]:
     """Each song graded on wrong singing (`CONTRASTS`), from the folders `grade` wrote."""
-    rows = []
-    for i, song in enumerate(folders):
-        for name, (wrong, _) in CONTRASTS.items():
-            voice = folders[(i + 1) % len(folders)] if name == "another song" else song
-            got = json.loads(run_page(song, voice, **wrong).stdout)
-            rows.append({"song": song.name, "singing": name, **{k: got[k] or 0 for k in PARTS}})
-    return rows
+
+    def one(job: tuple[int, str]) -> dict:
+        i, name = job
+        song = folders[i]
+        voice = folders[(i + 1) % len(folders)] if name == "another song" else song
+        got = json.loads(run_page(song, voice, **CONTRASTS[name][0]).stdout)
+        return {"song": song.name, "singing": name, **{k: got[k] or 0 for k in PARTS + BLIND}}
+
+    jobs = [(i, name) for i in range(len(folders)) for name in CONTRASTS]
+    with ThreadPoolExecutor(max(1, (os.cpu_count() or 2) - 2)) as pool:  # each is a Node process
+        return list(pool.map(one, jobs))
 
 
 def show_contrasts(wrong: list[dict]) -> None:
@@ -122,7 +130,7 @@ def show_contrasts(wrong: list[dict]) -> None:
         got = [r for r in wrong if r["singing"] == name]
         ends = [
             f"{k} {100 * min(r[k] for r in got):.0f}-{100 * max(r[k] for r in got):.0f}"
-            for k in parts
+            for k in (*parts, *BLIND)
         ]
         print(f"    {name:13} " + "  ".join(ends))
 
@@ -233,13 +241,14 @@ def main() -> None:
         print(
             f"{melody.stem[:36]:37} on pitch {pct(got['pitch'])}  by the line"
             f" {pct(got.get('pitch_line'))}  on time {pct(got['on_time'])}"
-            f"  flow {pct(got['flow'])}  dynamics {pct(got['dynamics'])}",
+            f"  flow {pct(got['flow'])}  dynamics {pct(got['dynamics'])}"
+            f"  shown blind: pitch {pct(got['blind_pitch'])} volume {pct(got['blind_loud'])}",
             flush=True,
         )
         rows.append(
             {
                 "song": melody.stem,
-                **{k: got.get(k) for k in (*PARTS, "lag")},
+                **{k: got.get(k) for k in (*PARTS, *BLIND, "lag")},
             }
         )
         for s in sorted(found, key=lambda s: s["start"]):

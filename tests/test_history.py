@@ -88,10 +88,14 @@ const fs = require("fs");
 const html = fs.readFileSync(process.argv[2], "utf8");
 const from = html.indexOf("function overall");
 const to = html.indexOf("function lineChart");
-const api = new Function(html.slice(from, to) + "; return { overall, songPoints, dayPoints };")();
+const api = new Function(html.slice(from, to)
+  + "; return { overall, songPoints, dayPoints, rowsOf };"
+)();
 const rows = JSON.parse(process.argv[3]);
+const kinds = [{ blind: true, n: 1 }, { blind: false, n: 2 }, { n: 3 }];
 console.log(JSON.stringify({
   song: api.songPoints(rows, "A"), days: api.dayPoints(rows),
+  apart: [true, false].map(b => api.rowsOf(kinds, b).map(r => r.n)),
   overall: [api.overall({ pitch: 0.9, on_time: null, flow: 0.5 }), api.overall({})],
 }));
 """
@@ -121,6 +125,7 @@ def test_the_page_charts_one_song_by_attempt_and_all_songs_by_day(tmp_path):
     # Days sit at their real distance: three days apart, not next to each other.
     assert [(p["x"], round(p["y"]), p["n"]) for p in got["days"]] == [(0, 60, 2), (3, 50, 1)]
     assert got["overall"] == [0.7, None]
+    assert got["apart"] == [[1], [2, 3]]  # rows from before blind mode are not blind
 
 
 def test_both_pitch_scores_and_the_mode_shown_are_kept():
@@ -131,3 +136,9 @@ def test_both_pitch_scores_and_the_mode_shown_are_kept():
     )
     assert (row["pitch_notes"], row["pitch_line"], row["pitch_mode"]) == (0.8, 0.9, "line")
     assert history.clean_row({"song": "A", "pitch": 1, "pitch_mode": "x"})["pitch_mode"] is None
+
+
+def test_a_blind_take_is_marked_and_older_rows_are_not():
+    assert history.clean_row({"song": "A", "pitch": 1, "blind": True})["blind"] is True
+    assert history.clean_row({"song": "A", "pitch": 1})["blind"] is False
+    assert history.clean_row({"song": "A", "pitch": 1, "blind": "no"})["blind"] is False

@@ -1196,6 +1196,23 @@ With the pitch line (below), the same bench, every song (`--contrast`):
 | level notes, slides ignored | 99-100% | 77-93% | | | |
 | another song's voice | 1-11% | 2-11% | 3-23% | 6-32% | 0-24% |
 
+**Blind mode** hides the song and shows, behind the playhead, only the notes sung too far off:
+by pitch when the note earns less than half credit, by volume when the voice's mean level over
+the note is more than 5 dB from the singer's line, the usual distance taken out. These are
+switches on top of continuous measures, not scores. Share of the notes heard that would be
+shown, lowest to highest over the nine songs:
+
+| singing | pitch shown | volume shown |
+|---|---|---|
+| the original voice | 0-5% | 0-5% |
+| half a semitone sharp | 22-47% | |
+| a semitone sharp | 96-100% | |
+| no ups and downs in volume at all (worked out from the targets) | | 6-39% |
+| another song's voice | 79-91% | 16-42% |
+
+The rhythm is hidden but never shown as missed: "on time" is judged a phrase at a time, above
+chance, and does not say which syllable was wrong. That measure has to come first.
+
 **The pitch line.** A second way to grade pitch, for voices that move between notes: the
 target is the original's pitch as a line (`heard.note_curve`: RMVPE's pitch inside each note,
 every 20 ms, in the note's octave, blips and points further than 3.5 semitones from the note

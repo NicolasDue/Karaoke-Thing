@@ -9,6 +9,9 @@ it, until it has been seen on real takes: it is a new measure, and older rows la
 Pitch is scored two ways, note by note and against the singer's pitch line (see the page);
 `pitch` is the one that was shown (`pitch_mode`: "notes" or "line"), and both are kept as
 `pitch_notes` and `pitch_line`, so takes can be compared whichever was shown.
+
+`blind` marks a take sung in blind mode (the notes hidden). The page keeps those apart: they
+have their own bests and charts. Rows from before there was a blind mode are not blind.
 """
 
 from __future__ import annotations
@@ -47,6 +50,7 @@ def clean_row(raw: Mapping[str, Any]) -> dict[str, Any]:
     row["score"] = round(sum(measured) / len(measured), 4)
     mode = raw.get("pitch_mode")
     row["pitch_mode"] = mode if mode in PITCH_MODES else None
+    row["blind"] = raw.get("blind") is True
     row["shift"] = max(-36, min(36, int(raw.get("shift") or 0)))
     at = str(raw.get("at") or "")
     try:

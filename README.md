@@ -145,6 +145,17 @@ run on the isolated original voice when the karaoke starts.
 - **Key**: `−` / `+` move the melody by semitones. Each song starts as written. With
   `--profile`, "Your octave" moves it to the original key at the octave that suits your voice,
   and "Your best key" jumps to the easiest key.
+- **Blind mode** (the button in the bottom row): sing from memory. The notes, the pitch line, the
+  volume and the rhythm marks are hidden, as are the countdowns and the tuner's needle; the lyrics
+  stay. Your own voice is drawn in one colour, so nothing says while you sing whether you are on
+  the note. A note is shown only once it is behind the playhead, and only if you sang it too far
+  off: its pitch when your pitch on it earns less than half credit (half a semitone off), the
+  singer's volume over it when yours was more than 5 dB from it (your usual level taken out, once
+  you have been heard for 5 s). Each shows only itself, and a note you did not sing shows
+  nothing. A note longer than a second is judged from its first second on. The rhythm is still
+  scored but never shown: its measure has to get better first. Blind takes have their own bests
+  and charts (`"blind": true` in the scores file), turning the mode on or off starts the score
+  again, and a replay shows everything.
 - **Guide**: a synthetic tone plays the melody. Wear headphones, or the microphone hears the
   guide and scores it as you. Set it to 0 to sing unaccompanied.
 - **Any octave**: on by default, so singing an octave below the melody counts as right.
