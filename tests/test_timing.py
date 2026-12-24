@@ -162,6 +162,42 @@ def test_calibration_finds_the_delay_despite_jitter_and_stray_sounds(tmp_path):
     assert r["spread"] < 0.03
 
 
+SIGHT = """
+const fs = require("fs");
+const html = fs.readFileSync(process.argv[2], "utf8");
+const from = html.indexOf("/* ---------- delay calibration"), to = html.indexOf("const hzToMidi");
+const names = "clickOffset, delayFrom, screenDelayFrom, CLICK_EVERY_S, SIGHT_BEATS";
+const api = new Function(html.slice(from, to) + "; return { " + names + " };")();
+const every = api.CLICK_EVERY_S * api.SIGHT_BEATS, c = JSON.parse(process.argv[3]);
+console.log(JSON.stringify(c.map(({ picture, out, mic }) => {
+  const offsets = [];
+  for (let k = 0; k < 9; k++) {
+    const hit = api.clickOffset(3 + k * every + picture + mic + 0.01 * (k % 3 - 1), 3, 9, every);
+    if (hit && hit.k === k) offsets.push(hit.d);
+  }
+  return api.screenDelayFrom(api.delayFrom(offsets).delay, out + mic, out);
+})));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node to run the page's script")
+def test_the_flash_test_finds_the_pictures_delay_whatever_the_microphone_adds(tmp_path):
+    cases = [
+        {"picture": 0.12, "out": 0.02, "mic": 0.03},
+        {"picture": 0.9, "out": 0.2, "mic": 0.15},  # later than a whole beat of the click test
+        {"picture": 1.5, "out": 0.02, "mic": 0.2},
+    ]
+    (tmp_path / "sight.js").write_text(SIGHT)
+    page = resources.files("singfit.karaoke") / "page.html"
+    out = subprocess.run(
+        ["node", str(tmp_path / "sight.js"), str(page), json.dumps(cases)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(out.stdout) == pytest.approx([c["picture"] for c in cases], abs=0.011)
+
+
 LINES = """
 const fs = require("fs");
 const html = fs.readFileSync(process.argv[2], "utf8");
